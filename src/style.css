@@ -581,3 +581,86 @@ body.th-pro .swap { margin: 6px 18px 6px auto; }
 body.th-pro .keyrow { background: #0B1120; box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.22); }
 body.th-pro .keyrow input { font-family: var(--txt); }
 body.th-pro .steps { color: #CBD5E1; }
+
+/* ---------- çevirici: diğer para birimleri ve kesinti ---------- */
+.cmore { margin-top: 10px; border-top: 1px solid var(--line); }
+.cm { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); text-align: left; color: var(--ink); }
+.cm span { font-weight: 600; font-size: 15px; }
+.cm small { display: block; font-size: 12px; font-weight: 400; color: var(--mute); }
+.cm b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.cact { display: flex; gap: 8px; margin-top: 10px; }
+.cbtn { height: 36px; padding: 0 12px; border-radius: 18px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #CBD5E1; box-shadow: inset 0 0 0 1px var(--line); }
+.cbtn:active { background: var(--surface-2, #1A1C20); }
+.cbtn.on { color: var(--brass); box-shadow: inset 0 0 0 1px var(--brass); }
+.cfee { display: block; margin-top: 4px; color: var(--brass); }
+.opts.four { grid-template-columns: repeat(4, 1fr); margin-top: 12px; }
+.krow { margin-top: 16px; }
+.krow.col { flex-direction: column; }
+.krow .btn { flex: 1; }
+
+/* ---------- gönderim zamanı cetveli ---------- */
+.dshs { font-size: 12px; color: var(--mute); }
+.ruler { padding: 34px 2px 0; }
+.rtrack { position: relative; height: 14px;
+  background:
+    linear-gradient(var(--line), var(--line)) bottom / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, #475569 0 1px, transparent 1px 10%) bottom left / 100% 8px no-repeat,
+    repeating-linear-gradient(90deg, #334155 0 1px, transparent 1px 2.5%) bottom left / 100% 4px no-repeat; }
+.rtrack::after { content: ''; position: absolute; right: 0; bottom: 0; width: 1px; height: 8px; background: #475569; }
+.rmark { position: absolute; bottom: 0; width: 2px; height: 22px; margin-left: -1px; background: var(--brass); border-radius: 1px; }
+.rmark::before { content: ''; position: absolute; left: -5px; bottom: -6px; border: 6px solid transparent; border-bottom-color: var(--brass); border-top: 0; }
+.rmark b { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink);
+  padding: 2px 8px; border-radius: 6px; background: var(--surface-2, #1A1C20); box-shadow: inset 0 0 0 1px var(--line); }
+.rmark[style*="left:0"] b, .rmark[style^="left: 0"] b { transform: none; left: 0; }
+.rlab { display: flex; justify-content: space-between; margin-top: 12px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rlab span:last-child { text-align: right; }
+.rlab small { display: block; font-size: 12px; font-weight: 400; color: var(--mute); }
+.rtxt { margin: 12px 0 4px; font-size: 14px; }
+.ruler.good + .rtxt { color: var(--up); }
+.ruler.low + .rtxt { color: var(--down); }
+.ruler.mid + .rtxt { color: #CBD5E1; }
+#dPeak .swrow { margin-top: 8px; }
+#dPeak:empty { display: none; }
+
+/* ---------- ödeme planı ---------- */
+.plan { border-radius: var(--r-card, 16px); background: var(--housing); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.pltop { display: grid; grid-template-columns: auto 1fr; gap: 24px; padding: 14px 16px 12px; }
+.pltop div:last-child { text-align: right; }
+.pltop b { display: block; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; line-height: 1.15; }
+.pltop span { font-size: 12px; color: var(--mute); }
+.plstrip { display: flex; gap: 4px; padding: 0 16px 14px; overflow-x: auto; scrollbar-width: none; }
+.plstrip::-webkit-scrollbar { display: none; }
+.plstrip i { flex: none; width: 38px; height: 42px; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-style: normal; background: var(--surface-2, #1A1C20); box-shadow: inset 0 0 0 1px var(--line); }
+.plstrip i b { font-size: 12px; font-weight: 600; color: #CBD5E1; }
+.plstrip i small { font-size: 10px; color: var(--mute); line-height: 1; }
+.plstrip i.next { box-shadow: inset 0 0 0 1.5px var(--brass); }
+.plstrip i.next b { color: var(--brass); }
+.plstrip i:last-child:not(.more) { background: var(--brass); box-shadow: none; }
+.plstrip i:last-child:not(.more) b, .plstrip i:last-child:not(.more) small { color: #0B1120; }
+.plstrip i.more { background: none; box-shadow: none; }
+.plrow { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 11px 16px; border-top: 1px solid var(--line); font-size: 14px; }
+.plrow span { color: var(--mute); }
+.plrow b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+#plPrev { margin-top: 14px; }
+#plKarat[hidden] { display: none; }
+
+/* ---------- ayar satırı seçici ---------- */
+.selrow { width: 100%; min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; margin-bottom: 8px;
+  border-radius: 12px; background: var(--housing); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); text-align: left; font-size: 15px; }
+.selrow b { font-weight: 600; font-variant-numeric: tabular-nums; color: #CBD5E1; }
+.selrow.sel { box-shadow: inset 0 0 0 1.5px var(--brass); }
+.selrow.sel b { color: var(--brass); }
+
+/* ---------- kilit ekranı ---------- */
+.lock { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg); }
+.lock[hidden] { display: none; }
+.lkin { display: flex; flex-direction: column; align-items: center; }
+.lklogo { --cw: 30px; --ch: 52px; }
+.lkt { margin: 18px 0 40px; font-size: 15px; color: var(--mute); }
+.lkbtn { width: 88px; height: 88px; border-radius: 44px; display: grid; place-items: center; color: var(--brass); box-shadow: inset 0 0 0 1.5px var(--brass); }
+.lkbtn:active { background: rgba(245, 158, 11, 0.12); }
+.lks { margin-top: 14px; font-size: 13px; color: var(--mute); }
+.opts + .form, .opts + .opts + .form { margin-top: 14px; }
+.rmark, .plstrip i { font-style: normal; }
+.rmark b { font-style: normal; }

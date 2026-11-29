@@ -6,6 +6,7 @@ import { BackgroundRunner } from '@capacitor/background-runner';
 import { App } from '@capacitor/app';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { BiometricAuth } from '@aparajita/capacitor-biometric-auth';
 
 export const NATIVE = Capacitor.isNativePlatform();
 const LABEL = 'com.dvlvnt.kur.check';
@@ -110,4 +111,36 @@ export async function saveBackup(name, text) {
 export async function autoBackup(text) {
   if (!NATIVE) return;
   try { await Filesystem.writeFile({ path: 'Kur/kur-otomatik-yedek.json', data: text, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true }); } catch { /* yok */ }
+}
+
+/* ---------- parmak izi kilidi ---------- */
+export async function bioAvailable() {
+  if (!NATIVE) return true;
+  try { const r = await BiometricAuth.checkBiometry(); return !!(r.isAvailable || r.deviceIsSecure); } catch { return false; }
+}
+export async function bioAuth() {
+  if (!NATIVE) return true;
+  try {
+    await BiometricAuth.authenticate({ reason: 'Kur', androidTitle: 'Kur kilitli', androidSubtitle: 'Parmak izinle ya da ekran kilidinle aç', allowDeviceCredential: true, cancelTitle: 'Vazgeç' });
+    return true;
+  } catch { return false; }
+}
+// uygulama arka plana gidip geri gelince
+export function onAppState(fn) {
+  if (!NATIVE) return;
+  App.addListener('appStateChange', (s) => fn(!!s.isActive)).catch(() => {});
+}
+
+/* ---------- altın borcu ödeme hatırlatıcıları (her ay, belirlenen günde 10:00) ---------- */
+export async function schedulePlans(list, oldIds) {
+  if (!NATIVE) return [];
+  await channel();
+  try { if (oldIds && oldIds.length) await LocalNotifications.cancel({ notifications: oldIds.map((id) => ({ id })) }); } catch { /* yok */ }
+  if (!list.length) return [];
+  const notifications = list.map((x, i) => ({
+    id: 5000 + i, title: 'Altın borcu ödeme günü', body: x.body, channelId: 'kur-alarm', smallIcon: 'ic_stat_kur', iconColor: '#F59E0B',
+    schedule: { on: { day: x.day, hour: 10, minute: 0 }, allowWhileIdle: true }, extra: { pair: x.pair },
+  }));
+  try { await LocalNotifications.schedule({ notifications }); } catch { return []; }
+  return notifications.map((n) => n.id);
 }

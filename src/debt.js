@@ -45,7 +45,7 @@ export function remaining(d) {
 const GOLD = { id: 'XAUG/TRY', b: 'XAUG', q: 'TRY' };
 
 export function setupDebts(ctx) {
-  const { S, save, Q, $, SV, I, openSheet, tick, toast, syncAll, alarmEditor, alarmsInto, target, checkAlarms, debtQuotes } = ctx;
+  const { S, save, Q, $, SV, I, openSheet, tick, toast, syncAll, alarmEditor, alarmsInto, target, checkAlarms, debtQuotes, askPermission } = ctx;
   if (!Array.isArray(S.debts)) S.debts = [];
   let open = null, chart = null, big = null;
 
@@ -287,6 +287,10 @@ export function setupDebts(ctx) {
         <div class="dsh"><h3>Alarmlar</h3><button class="link" id="gAlarm">Alarm ekle</button></div>
         <div id="gAlarms"></div>
       </section>`}
+      ${paid ? '' : `<section class="dsec">
+        <div class="dsh"><h3>Ödeme planı</h3><button class="link" id="gPlan">${d.plan ? 'Değiştir' : 'Plan yap'}</button></div>
+        <div id="gPlanBox"></div>
+      </section>`}
       <section class="dsec">
         <div class="dsh"><h3>Ödemeler</h3>${paid ? '' : '<button class="link" id="gPay">Ödeme ekle</button>'}</div>
         <div id="gPays">${(d.payments || []).length ? d.payments.slice().reverse().map((p) => `
@@ -301,6 +305,7 @@ export function setupDebts(ctx) {
     if ($('gAlarm')) $('gAlarm').onclick = addAlarm;
     if ($('gBell')) $('gBell').onclick = addAlarm;
     refreshAlarms();
+    if ($('gPlan')) $('gPlan').onclick = () => { tick(false); planEditor(d); };
     el.querySelectorAll('.pdel').forEach((b) => b.onclick = () => {
       const id = b.closest('.srow').dataset.id;
       if (!b.dataset.sure) { b.dataset.sure = 1; b.classList.add('danger'); tick(true); toast('Silmek için tekrar dokun'); setTimeout(() => { delete b.dataset.sure; b.classList.remove('danger'); }, 2500); return; }
@@ -311,6 +316,7 @@ export function setupDebts(ctx) {
     if (open !== d) return;
     if (g) { const v = paid ? '0' : n2(rem * g, 0); first ? big.reveal(v) : big.set(v, { instant: true }); }
     else big.set('-', { instant: true });
+    paintPlan(d, g);
     // bilgi satırları
     const has0 = hasGrams(d.qty, d.unit, d.karat), grams = d.unit === 'g' ? d.qty : d.qty * UNITS[d.unit].g, k = d.unit === 'g' ? d.karat : 22;
     const full = g ? has0 * g : null, diff = full != null ? full - d.recv : null;
@@ -346,6 +352,81 @@ export function setupDebts(ctx) {
     } catch { $('gLoad').textContent = 'Grafik alınamadı'; }
     if (first && paid) stampAnim();
   }
+  /* ---------- ödeme planı ---------- */
+  // ödeme günü: bu ay geçtiyse gelecek ay başlar
+  function schedule(d, plan) {
+    const per = hasGrams(plan.qty, plan.unit, plan.karat);
+    const rem = remaining(d);
+    if (!(per > 0)) return null;
+    const n = Math.ceil(rem / per - 1e-9);
+    const now = new Date();
+    let y = now.getFullYear(), m = now.getMonth();
+    if (now.getDate() > plan.day) m += 1;
+    const months = [];
+    for (let i = 0; i < n; i++) { const t = new Date(y, m + i, plan.day); months.push(t); }
+    const last = per * n - rem; // son taksitte kalan fark
+    return { per, n, months, lastHas: per - last };
+  }
+  const MS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+  function planHTML(d, plan, g) {
+    const sc = schedule(d, plan);
+    if (!sc || !sc.n) return '<p class="empty">Plan hesaplanamadı.</p>';
+    const end = sc.months[sc.n - 1];
+    const cells = sc.months.slice(0, 24).map((t, i) => `<i class="${i === 0 ? 'next' : ''}${t.getMonth() === 0 ? ' yr' : ''}"><b>${MS[t.getMonth()]}</b>${t.getMonth() === 0 || i === 0 ? `<small>${String(t.getFullYear()).slice(2)}</small>` : ''}</i>`).join('');
+    return `
+      <div class="plan">
+        <div class="pltop"><div><b>${sc.n}</b><span>taksit</span></div><div><b>${MON[end.getMonth()]} ${end.getFullYear()}</b><span>son ödeme</span></div></div>
+        <div class="plstrip">${cells}${sc.n > 24 ? `<i class="more"><b>+${sc.n - 24}</b></i>` : ''}</div>
+        <div class="plrow"><span>Her ayın ${plan.day}. günü</span><b>${esc(amountTxt(plan.qty, plan.unit, plan.karat))}</b></div>
+        ${g ? `<div class="plrow"><span>Bugünkü fiyatla taksit</span><b>${tl(sc.per * g)}</b></div>` : ''}
+        ${sc.n > 1 && Math.abs(sc.lastHas - sc.per) > 0.005 ? `<div class="plrow"><span>Son taksit daha az</span><b>${n2(sc.lastHas, 3)} gr has</b></div>` : ''}
+        <div class="plrow"><span>Hatırlatma</span><b>${plan.remind ? 'Ödeme günü 10:00' : 'Kapalı'}</b></div>
+      </div>`;
+  }
+  function paintPlan(d, g) {
+    const box = document.getElementById('gPlanBox'); if (!box) return;
+    box.innerHTML = d.plan ? planHTML(d, d.plan, g) : '<p class="empty">Ayda ne kadar ödeyeceğini yaz, borcun hangi ay biteceğini gör. İstersen ödeme gününde hatırlatırım.</p>';
+  }
+  function planEditor(d) {
+    const p = { qty: 1, unit: d.unit, karat: d.karat || 22, day: new Date().getDate() > 28 ? 1 : new Date().getDate(), remind: true, ...(d.plan || {}) };
+    if (UNITS[p.unit] && UNITS[p.unit].g) p.karat = UNITS[p.unit].k;
+    openSheet('Ödeme planı', `
+      <div class="form">
+        <label>Her ay ödeyeceğin<div class="fin"><input id="plQty" inputmode="decimal" value="${String(p.qty).replace('.', ',')}"/></div></label>
+      </div>
+      <div class="opts four" id="plUnit">${['g', 'ceyrek', 'yarim', 'tam'].map((u) => `<button class="opt ${p.unit === u ? 'sel' : ''}" data-u="${u}">${UNITS[u].label}</button>`).join('')}</div>
+      <div class="opts four" id="plKarat" ${p.unit !== 'g' ? 'hidden' : ''}>${[24, 22, 18, 14].map((k) => `<button class="opt ${p.karat === k ? 'sel' : ''}" data-k="${k}">${k} ayar</button>`).join('')}</div>
+      <div class="form">
+        <label>Ayın kaçında<div class="fin"><input id="plDay" inputmode="numeric" value="${p.day}"/><span class="unit">1 – 28</span></div></label>
+      </div>
+      <label class="swrow switch"><span>Ödeme gününde hatırlat<small>Saat 10:00'da bildirim gelir</small></span><input type="checkbox" id="plRem" ${p.remind ? 'checked' : ''}/><i></i></label>
+      <div id="plPrev"></div>
+      <div class="krow"><button class="btn primary" id="plOk">Planı kaydet</button>${d.plan ? '<button class="btn ghost" id="plDel">Planı kaldır</button>' : ''}</div>`, (sh, close) => {
+      const q = (x) => sh.querySelector(x);
+      const paint = async () => {
+        q('#plUnit').querySelectorAll('[data-u]').forEach((b) => b.classList.toggle('sel', b.dataset.u === p.unit));
+        q('#plKarat').querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('sel', +b.dataset.k === p.karat));
+        q('#plKarat').hidden = p.unit !== 'g';
+        p.qty = num(q('#plQty').value); p.day = Math.round(num(q('#plDay').value));
+        const okv = p.qty > 0 && p.day >= 1 && p.day <= 28;
+        q('#plOk').disabled = !okv;
+        q('#plPrev').innerHTML = okv ? planHTML(d, p, Q[GOLD.id] ? Q[GOLD.id].v : null) : '<p class="empty">Miktarı ve 1 ile 28 arasında bir gün yaz.</p>';
+      };
+      q('#plUnit').onclick = (e) => { const b = e.target.closest('[data-u]'); if (!b) return; p.unit = b.dataset.u; if (UNITS[p.unit].g) p.karat = UNITS[p.unit].k; else if (!KARAT[p.karat]) p.karat = 22; tick(false); paint(); };
+      q('#plKarat').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; p.karat = +b.dataset.k; tick(false); paint(); };
+      q('#plQty').addEventListener('input', paint); q('#plDay').addEventListener('input', paint);
+      q('#plRem').onchange = (e) => { p.remind = e.target.checked; tick(false); paint(); };
+      q('#plOk').onclick = async () => {
+        d.plan = { qty: p.qty, unit: p.unit, karat: p.karat, day: p.day, remind: p.remind };
+        save(); syncAll(); tick(true); close(); renderDebt();
+        if (p.remind) await askPermission();
+        toast('Plan kaydedildi');
+      };
+      const del = q('#plDel'); if (del) del.onclick = () => { delete d.plan; save(); syncAll(); close(); renderDebt(); toast('Plan kaldırıldı'); };
+      goldPrice().then(paint); paint();
+    });
+  }
+
   function chartAlarms() {
     if (!chart || !open) return;
     const own = S.alarms.filter((a) => a.pair === `debt:${open.id}` && a.type !== 'chg');

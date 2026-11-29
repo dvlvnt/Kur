@@ -42,6 +42,8 @@ public class KurWidget extends AppWidgetProvider {
             AppWidgetManager m = AppWidgetManager.getInstance(ctx);
             int[] ids = m.getAppWidgetIds(new ComponentName(ctx, KurWidget.class));
             for (int id : ids) draw(ctx, m, id);
+            for (int id : m.getAppWidgetIds(new ComponentName(ctx, KurMiniWidget.class))) KurMiniWidget.draw(ctx, m, id);
+            for (int id : m.getAppWidgetIds(new ComponentName(ctx, KurDebtWidget.class))) KurDebtWidget.draw(ctx, m, id);
         }
     }
 

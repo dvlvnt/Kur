@@ -138,6 +138,61 @@ function summaryText(cfg, prices) {
   return lines;
 }
 
+// zirve uyarısı: kur son 30 günün en yükseğini geçince, günde en fazla bir kez
+function checkPeaks(cfg, prices) {
+  var peaks = cfg.peaks || {}, st = kvGet('kur.peak', {}), nid = 4300;
+  for (var id in peaks) {
+    var p = prices[id]; if (!p) continue;
+    var s = st[id] || {};
+    var hi = peaks[id].hi;
+    // uygulamanın verdiği zirve 30 günden eskiyse arka planda gördüğümüz en yüksek kullanılır
+    if (s.hi && s.at && s.at > (peaks[id].at || 0) && Date.now() - s.at < 30 * 864e5) hi = Math.max(hi, s.hi);
+    if (p.v > hi * 1.0005 && Date.now() - (s.last || 0) > 20 * 3600e3) {
+      CapacitorNotifications.schedule([{ id: nid++, title: label(id) + ' 30 günün zirvesinde', body: 'Şimdi ' + fmt(p.v) + '. Önceki en yüksek ' + fmt(hi) + '. Para göndermek için iyi bir an.', channelId: 'kur-alarm', smallIcon: 'ic_stat_kur', autoCancel: true }]);
+      s.last = Date.now();
+    }
+    if (p.v > (s.hi || 0) || !s.at || Date.now() - s.at > 30 * 864e5) { s.hi = Math.max(p.v, hi); s.at = Date.now(); }
+    st[id] = s;
+  }
+  kvSet('kur.peak', st);
+}
+
+// haftalık rapor
+function weekly(cfg, prices, hasDebt) {
+  var wk = cfg.weekly || {}, prev = kvGet('kur.wsnap', null), snap = { pairs: {} }, lines = [];
+  var gp = prices['XAUG/TRY'];
+  if (hasDebt > 0.005 && gp) {
+    snap.debt = hasDebt * gp.v;
+    var t = 'Altın borcun ' + fmt(snap.debt, 0) + ' TL';
+    if (prev && prev.debt) { var dd = snap.debt - prev.debt; t += ', geçen haftaya göre ' + (dd >= 0 ? '+' : '-') + fmt(Math.abs(dd), 0) + ' TL'; }
+    lines.push(t);
+  }
+  var h = wk.hold || {}, base = h.base || 'TRY', val = 0, ok = false;
+  for (var c in (h.amts || {})) {
+    var r = c === base ? 1 : (prices[c + '/' + base] && prices[c + '/' + base].v);
+    if (r) { val += h.amts[c] * r; ok = true; }
+  }
+  if (ok && val > 0) {
+    snap.hold = val;
+    var u = base === 'TRY' ? 'TL' : base;
+    var t2 = 'Birikimin ' + fmt(val, 0) + ' ' + u;
+    if (prev && prev.hold && prev.base === base) { var hd = (val - prev.hold) / prev.hold * 100; t2 += ' (' + pct(hd) + ')'; }
+    lines.push(t2);
+    snap.base = base;
+  }
+  (wk.pairs || []).forEach(function (id) {
+    var p = prices[id]; if (!p) return;
+    snap.pairs[id] = p.v;
+    var x = label(id) + ' ' + fmt(p.v);
+    if (prev && prev.pairs && prev.pairs[id]) x += ' (' + pct((p.v - prev.pairs[id]) / prev.pairs[id] * 100) + ')';
+    lines.push(x);
+  });
+  if (!lines.length) return;
+  CapacitorNotifications.schedule([{ id: 4200, title: prev ? 'Haftalık rapor' : 'Haftalık rapor (ilk hafta)', body: lines.slice(0, 2).join(' · '), largeBody: lines.join('\n'), channelId: 'kur-ozet', smallIcon: 'ic_stat_kur', autoCancel: true }]);
+  kvSet('kur.wsnap', snap);
+  kvSet('kur.wkday', dayKey(cfg));
+}
+
 // yerel saati SimpleDateFormat'ın beklediği biçimde yaz (sonundaki Z harf olarak okunur)
 function localStamp(cfg, h, m) {
   var d = localNow(cfg);
@@ -161,8 +216,25 @@ async function work(cfg) {
   if (sumDue) (sum.pairs || []).forEach(function (id) { if (cfg.pairs[id]) need[id] = cfg.pairs[id]; });
   if (sumDue && cfg.debts && cfg.debts.length) need['XAUG/TRY'] = { b: 'XAUG', q: 'TRY' };
 
+  if (cfg.mini && cfg.pairs[cfg.mini]) need[cfg.mini] = cfg.pairs[cfg.mini];
+  var peaks = cfg.peaks || {};
+  for (var pk in peaks) if (cfg.pairs[pk]) need[pk] = cfg.pairs[pk];
+  var hasDebt = 0; (cfg.debts || []).forEach(function (d) { hasDebt += d.has; });
+  if (hasDebt > 0.005) need['XAUG/TRY'] = { b: 'XAUG', q: 'TRY' };
+
+  // haftalık rapor: pazar 18:00'den sonra, haftada bir
+  var wk = cfg.weekly || {};
+  var wkDue = wk.on && now.getUTCDay() === 0 && mins >= 18 * 60 && kvGet('kur.wkday', '') !== dayKey(cfg);
+  var wkNeed = {};
+  if (wkDue) {
+    (wk.pairs || []).forEach(function (id) { if (cfg.pairs[id]) need[id] = cfg.pairs[id]; });
+    var hb = (wk.hold && wk.hold.base) || 'TRY';
+    for (var c in ((wk.hold && wk.hold.amts) || {})) if (c !== hb) wkNeed[c + '/' + hb] = { b: c, q: hb };
+  }
+
   var syms = {}, wfree = {};
   (cfg.widget || []).slice(3).forEach(function (id) { wfree[id] = 1; });
+  if ((cfg.widget || []).slice(0, 3).indexOf('XAUG/TRY') < 0) wfree['XAUG/TRY'] = 1;
   (cfg.alarms || []).forEach(function (a) { if (a.active) delete wfree[a.pair]; });
   for (var id in need) if (!wfree[id]) symsFor(need[id]).forEach(function (s) { syms[s] = 1; });
   var td = {};
@@ -172,8 +244,11 @@ async function work(cfg) {
   var prices = {};
   for (var k in need) { try { prices[k] = await priceOf(need[k], td); } catch (e) { prices[k] = null; } }
 
+  for (var wn in wkNeed) { try { prices[wn] = await priceOf(wkNeed[wn], {}); } catch (e) { prices[wn] = null; } }
+
   checkAlarms(cfg, prices, state);
   kvSet('kur.state', state);
+  checkPeaks(cfg, prices);
 
   // ana ekran widget'ı
   if (cfg.widget && cfg.widget.length) {
@@ -183,8 +258,20 @@ async function work(cfg) {
       var c = p.prev ? (p.v - p.prev) / p.prev * 100 : null;
       rows.push({ n: label(id), v: fmt(p.v), c: c == null ? '' : pct(c), d: c == null ? 0 : c > 0.05 ? 1 : c < -0.05 ? -1 : 0 });
     });
-    if (rows.length) kvSet('kur.widget', { at: pad(now.getUTCHours()) + ':' + pad(now.getUTCMinutes()), rows: rows });
+    if (rows.length) {
+      var wd = { at: pad(now.getUTCHours()) + ':' + pad(now.getUTCMinutes()), rows: rows };
+      var mp = cfg.mini && prices[cfg.mini];
+      if (mp) { var mc = mp.prev ? (mp.v - mp.prev) / mp.prev * 100 : null; wd.mini = { n: label(cfg.mini), v: fmt(mp.v), c: mc == null ? '' : pct(mc), d: mc == null ? 0 : mc > 0.05 ? 1 : mc < -0.05 ? -1 : 0 }; }
+      var gp = prices['XAUG/TRY'];
+      if (gp && hasDebt > 0.005) {
+        var gc = gp.prev ? (gp.v - gp.prev) / gp.prev * 100 : null;
+        wd.debt = { v: fmt(hasDebt * gp.v, 0) + ' TL', s: hasDebt.toFixed(2).replace('.', ',') + ' gr has altın', c: gc == null ? '' : pct(gc), d: gc == null ? 0 : gc > 0.05 ? -1 : gc < -0.05 ? 1 : 0 };
+      }
+      kvSet('kur.widget', wd);
+    }
   }
+
+  if (wkDue) weekly(cfg, prices, hasDebt);
 
   // sabah özeti: saatinden önce hazırlanıp tam saatinde gösterilir
   if (sumDue) {

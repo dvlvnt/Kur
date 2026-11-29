@@ -11,9 +11,9 @@ import { animate, stagger } from 'motion';
 import { Flap, fx, fmt, pct, dp } from './flap.js';
 import { createChart, timeLabel } from './chart.js';
 import { CURRENCIES, RANGES, quotes, series, setKey, hasKey, testKey, budget, DAILY, isCross } from './data.js';
-import { setupDebts, remaining as debtLeft } from './debt.js';
+import { setupDebts, remaining as debtLeft, amountTxt } from './debt.js';
 import { setupHold } from './hold.js';
-import { NATIVE, tick, statusBar, statusBarColor, onBackButton, saveBackup, autoBackup, askPermission, notify, onNotificationTap, syncRunner, pullRunner } from './native.js';
+import { NATIVE, tick, statusBar, statusBarColor, onBackButton, saveBackup, autoBackup, bioAvailable, bioAuth, onAppState, schedulePlans, askPermission, notify, onNotificationTap, syncRunner, pullRunner } from './native.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (id) => document.getElementById(id);
@@ -51,11 +51,14 @@ S = {
   key: '', seen: false, sound: true, haptic: true, every: 1, theme: 'pro',
   summary: { on: true, h: 5, m: 30 },
   pairs: DEF_PAIRS.map(([b, q]) => ({ id: `${b}/${q}`, b, q })),
-  conv: { amt: 100, b: 'EUR', q: 'TRY' },
+  conv: { amt: 100, b: 'EUR', q: 'TRY', more: [], fee: { p: 0, f: 0 } },
+  weekly: { on: true }, peaks: {}, lock: false, mini: '',
   alarms: [], astate: {}, sends: [],
   ...S,
 };
 if (!S.v2) { S.theme = 'pro'; S.v2 = true; }
+if (!Array.isArray(S.conv.more)) S.conv.more = [];
+if (!S.conv.fee) S.conv.fee = { p: 0, f: 0 };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* dolu */ } };
 setKey(S.key);
 fx.sound = false; fx.haptic = S.haptic; fx.onTick = () => tick(false);
@@ -85,6 +88,8 @@ $('app').innerHTML = `
       <button class="cur" id="cQ"></button>
     </div>
     <p class="crate" id="cRate"></p>
+    <div class="cmore" id="cMore"></div>
+    <div class="cact"><button class="cbtn" id="cAddCur">${SV(I.plus, 16)}<span>Para birimi</span></button><button class="cbtn" id="cFee"><span id="cFeeT">Kesinti yok</span></button></div>
   </section>
   <div class="sectitle"><h2>Kurlar</h2><button class="link" id="bAdd2">Kur ekle</button></div>
   <section class="boardwrap">
@@ -102,6 +107,14 @@ $('app').innerHTML = `
 </div>
 <div class="detail" id="detail" hidden></div>
 <div class="banner" id="banner" hidden></div>
+<div class="lock" id="lock" hidden>
+  <div class="lkin">
+    <span class="lklogo" id="lkLogo"></span>
+    <p class="lkt">Kur kilitli</p>
+    <button class="lkbtn" id="lkBtn" aria-label="Kilidi aç">${SV('<path d="M12 11v3"/><path d="M8.5 7.6A5 5 0 0 1 17 11v1.5"/><path d="M7 11a5 5 0 0 1 .3-1.7"/><path d="M7 14.5V11"/><path d="M10 20a9 9 0 0 0 2-6v-3a1 1 0 0 0-1-1"/><path d="M14 20.5c.6-1.6 1-3.4 1-5.5v-1"/><path d="M17 17.5V16"/><path d="M5 8a8 8 0 0 1 14-2.5"/>', 40, 1.6)}</button>
+    <p class="lks">Açmak için dokun</p>
+  </div>
+</div>
 `;
 
 const logo = new Flap($('logo'), 3, { align: 'left' });
@@ -210,15 +223,93 @@ async function refreshConv(force) {
   } else if (r == null) r = convRate;
   paintConv(r);
 }
+// kesinti: önce sabit ücret, sonra yüzde düşülür
+const netAmt = (amt) => { const { p, f } = S.conv.fee; return Math.max(0, (amt - (f || 0)) * (1 - (p || 0) / 100)); };
+const hasFee = () => (S.conv.fee.p || 0) > 0 || (S.conv.fee.f || 0) > 0;
+const money2 = (v) => fmt(v, Math.abs(v) >= 10000 ? 0 : 2);
+function feeTxt() {
+  const { p, f } = S.conv.fee, parts = [];
+  if (p > 0) parts.push(`%${p.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}`);
+  if (f > 0) parts.push(`${fmt(f, f % 1 ? 2 : 0)} ${code(S.conv.b)}`);
+  return parts.join(' + ');
+}
 function paintConv(r) {
   const { amt, b, q } = S.conv;
   $('cB').textContent = code(b); $('cQ').textContent = code(q);
   fAmt.set(fmt(amt, amt % 1 ? 2 : 0));
+  $('cFeeT').textContent = hasFee() ? `Kesinti ${feeTxt()}` : 'Kesinti yok';
+  $('cFee').classList.toggle('on', hasFee());
+  paintMore();
   if (r == null) { fRes.set('-'); $('cRate').textContent = 'Kur alınamadı'; return; }
-  const v = amt * r;
-  fRes.set(fmt(v, Math.abs(v) >= 10000 ? 0 : 2));
-  $('cRate').textContent = `1 ${code(b)} = ${fmt(r)} ${code(q)}`;
+  const net = netAmt(amt), v = net * r;
+  fRes.set(money2(v));
+  $('cRate').innerHTML = hasFee()
+    ? `1 ${esc(code(b))} = ${fmt(r)} ${esc(code(q))}<span class="cfee">Kesintisiz ${money2(amt * r)} ${esc(code(q))} · fark ${money2(amt * r - v)}</span>`
+    : `1 ${esc(code(b))} = ${fmt(r)} ${esc(code(q))}`;
 }
+// diğer para birimlerindeki karşılıklar
+const moreRates = {};
+function rateFrom(b, c) {
+  if (b === c) return 1;
+  if (Q[`${b}/${c}`]) return Q[`${b}/${c}`].v;
+  if (Q[`${c}/${b}`]) return 1 / Q[`${c}/${b}`].v;
+  const m = moreRates[`${b}/${c}`];
+  return m && Date.now() - m.at < 10 * 60000 ? m.v : null;
+}
+let moreBusy = false;
+async function loadMore() {
+  const { b } = S.conv;
+  const need = S.conv.more.filter((c) => rateFrom(b, c) == null).map((c) => ({ id: `${b}/${c}`, b, q: c }));
+  if (!need.length || moreBusy) return;
+  moreBusy = true;
+  try { const r = await quotes(need); for (const p of need) if (r[p.id]) moreRates[p.id] = { v: r[p.id].v, at: Date.now() }; } catch { /* yok */ }
+  moreBusy = false;
+  paintMore();
+}
+function paintMore() {
+  const { amt, b, q } = S.conv, box = $('cMore');
+  const list = S.conv.more.filter((c) => c !== b && c !== q);
+  if (!list.length) { box.innerHTML = ''; box.hidden = true; return; }
+  box.hidden = false;
+  const net = netAmt(amt);
+  box.innerHTML = list.map((c) => {
+    const r = rateFrom(b, c);
+    return `<button class="cm" data-c="${esc(c)}"><span>${esc(code(c))}<small>${esc(cname(c))}</small></span><b>${r == null ? '…' : money2(net * r)}</b></button>`;
+  }).join('');
+  if (list.some((c) => rateFrom(b, c) == null)) loadMore();
+}
+$('cMore').addEventListener('click', (e) => {
+  const x = e.target.closest('[data-c]'); if (!x) return;
+  const c = x.dataset.c; tick(false);
+  openSheet(`${code(c)} · ${cname(c)}`, `<div class="krow col"><button class="btn primary" id="cmMain">Ana karşılık yap</button><button class="btn ghost" id="cmDel">Listeden çıkar</button></div>`, (sh, close) => {
+    sh.querySelector('#cmMain').onclick = () => { const old = S.conv.q; S.conv.q = c; S.conv.more = S.conv.more.map((y) => (y === c ? old : y)); save(); close(); convRate = null; refreshConv(true); };
+    sh.querySelector('#cmDel').onclick = () => { S.conv.more = S.conv.more.filter((y) => y !== c); save(); close(); paintMore(); };
+  });
+});
+$('cAddCur').onclick = () => pickCurrency('Bunu da göster', S.conv.q, (c) => {
+  if (c === S.conv.b || c === S.conv.q || S.conv.more.includes(c)) { toast(`${code(c)} zaten gösteriliyor`); return; }
+  S.conv.more = [...S.conv.more, c].slice(0, 6); save(); paintMore();
+});
+$('cFee').onclick = () => {
+  tick(false);
+  const f0 = S.conv.fee;
+  openSheet('Gönderim kesintisi', `
+    <p class="lead">Banka ya da gönderim servisinin aldığı ücreti yaz. Çevirici sonucu kesinti düşülmüş olarak gösterir.</p>
+    <div class="form">
+      <label>Yüzde kesinti<div class="fin"><input id="feP" inputmode="decimal" placeholder="0" value="${f0.p ? String(f0.p).replace('.', ',') : ''}"/><span class="unit">%</span></div></label>
+      <label>Sabit ücret<div class="fin"><input id="feF" inputmode="decimal" placeholder="0" value="${f0.f ? String(f0.f).replace('.', ',') : ''}"/><span class="unit">${esc(code(S.conv.b))}</span></div></label>
+    </div>
+    <div class="opts four">${[0, 0.5, 1, 2].map((v) => `<button class="opt" data-p="${v}">${v ? `%${String(v).replace('.', ',')}` : 'Yok'}</button>`).join('')}</div>
+    <div class="krow"><button class="btn primary" id="feOk">Kaydet</button>${hasFee() ? '<button class="btn ghost" id="feNo">Kesintiyi kaldır</button>' : ''}</div>`, (sh, close) => {
+    const P = sh.querySelector('#feP'), F = sh.querySelector('#feF');
+    sh.querySelectorAll('[data-p]').forEach((x) => x.onclick = () => { tick(false); P.value = +x.dataset.p ? x.dataset.p.replace('.', ',') : ''; if (!+x.dataset.p) F.value = ''; });
+    sh.querySelector('#feOk').onclick = () => {
+      const p = Math.min(50, Math.max(0, num(P.value) || 0)), f = Math.max(0, num(F.value) || 0);
+      S.conv.fee = { p, f }; save(); tick(true); close(); refreshConv();
+    };
+    const no = sh.querySelector('#feNo'); if (no) no.onclick = () => { S.conv.fee = { p: 0, f: 0 }; save(); close(); refreshConv(); };
+  });
+};
 $('cSwap').onclick = () => {
   tick(true);
   S.conv = { ...S.conv, b: S.conv.q, q: S.conv.b }; save();
@@ -386,6 +477,7 @@ function openDetail(p) {
     <div class="chartwrap" id="cw"><div class="cload" id="cload">Grafik yükleniyor</div></div>
     <p class="cnote" id="cnote"></p>
     <div class="stats" id="stats"></div>
+    <section class="dsec" id="dPeak"></section>
     <section class="dsec">
       <div class="dsh"><h3>Alarmlar</h3><button class="link" id="dAdd">Alarm ekle</button></div>
       <div id="dAlarms"></div>
@@ -409,7 +501,7 @@ function openDetail(p) {
   });
   chart.alarms(S.alarms.filter((a) => a.pair === p.id));
   chart.marks(S.sends.filter((s) => `${s.from}/${s.to}` === p.id).map((s) => ({ t: Date.parse(s.date) })));
-  renderDetailAlarms(); renderDetailSends();
+  renderDetailAlarms(); renderDetailSends(); renderPeak(p);
   $('dBack').onclick = closeDetail;
   $('dBell').onclick = () => { tick(false); alarmEditor(target(p.id)); };
   $('dAdd').onclick = () => { tick(false); alarmEditor(target(p.id)); };
@@ -493,6 +585,41 @@ function renderStats(pts) {
     <div><span>En yüksek</span><b>${fmt(hi.v)}</b></div>
     <div><span>En düşük</span><b>${fmt(lo.v)}</b></div>
     <div><span>${esc(r.label)} değişim</span><b class="${d >= 0 ? 'up' : 'down'}">${pct(d / a.v * 100)}</b></div>`;
+}
+
+/* ---------- gönderim zamanı: son 30 günün aralığı ---------- */
+async function renderPeak(p) {
+  const box = $('dPeak'); if (!box) return;
+  let pts = [];
+  try { pts = (await series(p, '1A')).pts; } catch { pts = []; }
+  if (openPair !== p || !box.isConnected) return;
+  const cur = Q[p.id] ? Q[p.id].v : pts.length ? pts[pts.length - 1].v : null;
+  if (pts.length < 5 || cur == null) { box.innerHTML = ''; return; }
+  let lo = Infinity, hi = -Infinity;
+  for (const x of pts) { lo = Math.min(lo, x.v); hi = Math.max(hi, x.v); }
+  lo = Math.min(lo, cur); hi = Math.max(hi, cur);
+  const pos = hi > lo ? (cur - lo) / (hi - lo) : 1, gap = (hi - cur) / hi * 100;
+  const verdict = pos >= 0.97 ? ['good', 'Kur son 30 günün zirvesinde. Göndermek için iyi bir an.']
+    : pos >= 0.8 ? ['good', `Zirveye %${gap.toLocaleString('tr-TR', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} uzak. Göndermek için iyi sayılır.`]
+    : pos >= 0.45 ? ['mid', `Ayın ortalarında. Zirveye %${gap.toLocaleString('tr-TR', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} uzak.`]
+    : ['low', 'Kur ayın düşük tarafında. Acelen yoksa beklemek daha iyi olabilir.'];
+  const on = !!S.peaks[p.id];
+  box.innerHTML = `
+    <div class="dsh"><h3>Gönderim zamanı</h3><small class="dshs">Son 30 gün</small></div>
+    <div class="ruler ${verdict[0]}">
+      <div class="rtrack"><i class="rmark" style="left:${(pos * 100).toFixed(1)}%"><b>${fmt(cur)}</b></i></div>
+      <div class="rlab"><span>${fmt(lo)}<small>en düşük</small></span><span>${fmt(hi)}<small>en yüksek</small></span></div>
+    </div>
+    <p class="rtxt">${esc(verdict[1])}</p>
+    <label class="swrow switch"><span>Zirve uyarısı<small>${esc(code(p.b))} ile ${esc(code(p.q))} alırken kur son 30 günün en yükseğini geçince haber ver</small></span><input type="checkbox" id="pkOn" ${on ? 'checked' : ''}/><i></i></label>`;
+  if (!reduced) animate(box.querySelector('.rmark'), { left: ['0%', `${(pos * 100).toFixed(1)}%`] }, { type: 'spring', stiffness: 140, damping: 20 });
+  if (on) { S.peaks[p.id] = { hi, at: Date.now() }; save(); syncAll(); }
+  box.querySelector('#pkOn').onchange = async (e) => {
+    tick(false);
+    if (e.target.checked) { S.peaks[p.id] = { hi, at: Date.now() }; await askPermission(); toast(`${pname(p)} ${fmt(hi)} üstüne çıkınca haber vereceğim`); }
+    else delete S.peaks[p.id];
+    save(); syncAll();
+  };
 }
 
 /* ---------- alarmlar ---------- */
@@ -716,17 +843,37 @@ function syncAll() {
     });
     const top = S.pairs.slice(0, 6).map((p) => p.id), sp = S.pairs.slice(0, 4).map((p) => p.id);
     top.forEach(add); sp.forEach(add);
+    const mini = miniId(); if (mini) add(mini);
+    const peaks = {};
+    for (const [id, v] of Object.entries(S.peaks || {})) { if (v && v.hi) { add(id); peaks[id] = v; } }
+    // haftalık rapor: birikimlerin para birimine göre net miktarı
+    const amts = {};
+    for (const l of (S.hold && S.hold.lots) || []) amts[l.cur] = (amts[l.cur] || 0) + (l.kind === 'sell' ? -l.amt : l.amt);
+    for (const k of Object.keys(amts)) if (amts[k] <= 1e-9) delete amts[k];
     const b = budget();
     const cfg = {
       key: S.key, pairs, alarms: S.alarms, used: b.n, usedDay: b.day, tzOff: new Date().getTimezoneOffset(),
       widget: top, summary: { ...S.summary, pairs: sp },
       debts: (S.debts || []).map((d) => ({ has: debtLeft(d) })).filter((d) => d.has > 0.005),
+      mini, peaks,
+      weekly: { on: !!S.weekly.on, pairs: sp, hold: { base: (S.hold && S.hold.base) || 'TRY', amts } },
     };
     const extra = {};
     if (widgetData) { extra.widget = widgetData; widgetData = null; }
     if (sumReset) { extra.resetSummary = true; sumReset = false; }
     syncRunner(cfg, S.astate, extra);
+    planReminders();
   }, 400);
+}
+const miniId = () => (S.mini && S.pairs.some((p) => p.id === S.mini) ? S.mini : S.pairs[0] ? S.pairs[0].id : '');
+// altın borcu planları: her ay ödeme günü hatırlatıcısı
+async function planReminders() {
+  const list = (S.debts || []).filter((d) => d.plan && d.plan.remind && debtLeft(d) > 0.005)
+    .map((d) => ({ day: d.plan.day, pair: `debt:${d.id}`, body: `${d.who || 'Altın borcu'}: bu ay ${amountTxt(d.plan.qty, d.plan.unit, d.plan.karat)} ödeme günün. Bugünkü tutarını görmek için dokun.` }));
+  const sig = JSON.stringify(list);
+  if (sig === S.planSig) return;
+  const ids = await schedulePlans(list, S.planIds || []);
+  S.planSig = sig; S.planIds = ids; save();
 }
 // tabeladaki ilk üç kuru ana ekran widget'ı için hazırla
 function pushWidget() {
@@ -738,6 +885,13 @@ function pushWidget() {
   }
   if (!rowsW.length) return;
   widgetData = { at: hm(new Date()), rows: rowsW };
+  const mp = S.pairs.find((p) => p.id === miniId()), mq = mp && Q[mp.id];
+  if (mq) { const c = changeOf(mq); widgetData.mini = { n: pname(mp).toLocaleUpperCase('tr'), v: fmt(mq.v), c: c == null ? '' : pct(c), d: c == null ? 0 : c > 0.05 ? 1 : c < -0.05 ? -1 : 0 }; }
+  const has = (S.debts || []).reduce((t, d) => t + debtLeft(d), 0), g = Q['XAUG/TRY'];
+  if (has > 0.005 && g) {
+    const c = changeOf(g);
+    widgetData.debt = { v: `${fmt(has * g.v, 0)} TL`, s: `${has.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} gr has altın`, c: c == null ? '' : pct(c), d: c == null ? 0 : c > 0.05 ? -1 : c < -0.05 ? 1 : 0 };
+  }
   syncAll();
 }
 async function pullBack() {
@@ -852,6 +1006,13 @@ function openSettings(first) {
       <h3 class="sub">Sabah özeti</h3>
       <label class="swrow switch"><span>Her sabah günün kurlarını bildir<small>Tabeladaki ilk dört kur ve altın borcun</small></span><input type="checkbox" id="oSum" ${S.summary.on ? 'checked' : ''}/><i></i></label>
       <div class="fin timein"><span>Saat</span><input id="oSumT" type="time" value="${pad(S.summary.h)}:${pad(S.summary.m)}"/></div>
+      <h3 class="sub">Haftalık rapor</h3>
+      <label class="swrow switch"><span>Her pazar 18:00'de haftayı özetle<small>Altın borcun ve birikimin bu hafta ne kadar değişti, kurlar ne yaptı</small></span><input type="checkbox" id="oWeek" ${S.weekly.on ? 'checked' : ''}/><i></i></label>
+      <h3 class="sub">Güvenlik</h3>
+      <label class="swrow switch"><span>Parmak izi kilidi<small>Uygulama açılırken parmak izi ya da ekran kilidi sorulur</small></span><input type="checkbox" id="oLock" ${S.lock ? 'checked' : ''}/><i></i></label>
+      <h3 class="sub">Küçük widget</h3>
+      <button class="selrow" id="oMini"><span>Gösterilecek kur</span><b>${esc((S.pairs.find((p) => p.id === miniId()) && pname(S.pairs.find((p) => p.id === miniId()))) || '-')}</b></button>
+      <p class="fine">Ana ekrana Kur widget'larından küçük olanı ekle. Altın borcu widget'ı kalan borcunu TL olarak gösterir.</p>
       <h3 class="sub">Yenileme sıklığı</h3>
       <div class="opts">${[1, 2, 5].map((m) => `<button class="opt ${S.every === m ? 'sel' : ''}" data-e="${m}">${m} dakika</button>`).join('')}</div>
       <label class="swrow switch"><span>Titreşim</span><input type="checkbox" id="oHap" ${S.haptic ? 'checked' : ''}/><i></i></label>
@@ -897,6 +1058,22 @@ function openSettings(first) {
     if (sm) sm.onchange = async (e) => { S.summary.on = e.target.checked; save(); sumReset = true; syncAll(); tick(false); if (S.summary.on) await askPermission(); };
     if (st) st.onchange = (e) => { const [h, m] = (e.target.value || '05:30').split(':').map(Number); S.summary.h = h; S.summary.m = m; save(); sumReset = true; syncAll(); toast(`Sabah özeti ${pad(h)}:${pad(m)}'da gelecek`); };
     const ha = sh.querySelector('#oHap');
+    const ow = sh.querySelector('#oWeek'), ol = sh.querySelector('#oLock'), om = sh.querySelector('#oMini');
+    if (ow) ow.onchange = async (e) => { S.weekly.on = e.target.checked; save(); syncAll(); tick(false); if (S.weekly.on) await askPermission(); };
+    if (ol) ol.onchange = async (e) => {
+      if (e.target.checked) {
+        if (!(await bioAvailable())) { e.target.checked = false; toast('Telefonda parmak izi ya da ekran kilidi ayarlı değil'); return; }
+        if (!(await bioAuth())) { e.target.checked = false; toast('Doğrulanamadı, kilit açılmadı'); return; }
+        S.lock = true; save(); toast('Kilit açık. Uygulama her açılışta parmak izi soracak.');
+      } else { S.lock = false; save(); }
+      tick(false);
+    };
+    if (om) om.onclick = () => {
+      tick(false);
+      openSheet('Küçük widget', `<div class="clist">${S.pairs.map((p) => `<button class="selrow ${p.id === miniId() ? 'sel' : ''}" data-m="${esc(p.id)}"><span>${esc(pname(p))}</span><b>${Q[p.id] ? fmt(Q[p.id].v) : ''}</b></button>`).join('')}</div>`, (s2, close2) => {
+        s2.querySelectorAll('[data-m]').forEach((x) => x.onclick = () => { S.mini = x.dataset.m; save(); pushWidget(); tick(true); close2(); om.querySelector('b').textContent = pname(S.pairs.find((p) => p.id === S.mini)); });
+      });
+    };
     const bs = sh.querySelector('#bkSave'), bl = sh.querySelector('#bkLoad'), bf = sh.querySelector('#bkFile');
     if (bs) bs.onclick = async () => {
       tick(true);
@@ -963,16 +1140,45 @@ boardClock(true);
 setInterval(() => { if (!document.hidden) boardClock(false); }, 15000);
 
 /* ---------- altın borcu ---------- */
-const debts = setupDebts({ S, save, Q, $, SV, I, openSheet, tick, toast, syncAll, alarmEditor, alarmsInto, target, checkAlarms, debtQuotes });
+const debts = setupDebts({ S, save, Q, $, SV, I, openSheet, tick, toast, syncAll, alarmEditor, alarmsInto, target, checkAlarms, debtQuotes, askPermission });
 $('bGold').onclick = () => { tick(false); debts.editor(); };
 $('bAdd2').onclick = () => $('bAdd').click();
 
 /* ---------- birikimler ---------- */
 const hold = setupHold({ S, save, Q, $, SV, I, openSheet, tick, toast, pickCurrency });
 
+/* ---------- kilit ---------- */
+let lockFlap = null, authing = false, bgAt = 0;
+async function unlock() {
+  if (authing) return;
+  authing = true;
+  const ok = await bioAuth();
+  authing = false; bgAt = 0;
+  if (!ok) return;
+  tick(true);
+  const el = $('lock');
+  if (reduced) { el.hidden = true; return; }
+  animate(el, { opacity: [1, 0] }, { duration: 0.25 }).then(() => { el.hidden = true; el.style.opacity = ''; });
+}
+function lockNow() {
+  const el = $('lock');
+  if (!el.hidden) return;
+  el.hidden = false;
+  if (!lockFlap) lockFlap = new Flap($('lkLogo'), 3);
+  lockFlap.reveal('KUR', 60);
+  setTimeout(unlock, 350);
+}
+$('lkBtn').onclick = () => unlock();
+onAppState((active) => {
+  if (!active) { if (!authing) bgAt = Date.now(); return; }
+  if (S.lock && bgAt && Date.now() - bgAt > 60000) lockNow();
+  bgAt = 0;
+});
+
 /* ---------- geri tuşu ---------- */
 // true dönerse bir şey kapatıldı demektir; false ise ana ekrandayız ve uygulama kapanır
 function goBack() {
+  if (!$('lock').hidden) return false;
   const sheets = document.querySelectorAll('.sheetwrap');
   if (sheets.length) { sheets[sheets.length - 1].querySelector('.x')?.click(); return true; }
   if (!$('banner').hidden) { $('banner').hidden = true; return true; }
@@ -984,6 +1190,7 @@ function goBack() {
 onBackButton(goBack);
 
 /* ---------- açılış ---------- */
+if (S.lock) lockNow();
 statusBar();
 applyTheme();
 debts.renderCards();
