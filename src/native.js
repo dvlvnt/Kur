@@ -4,6 +4,8 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { BackgroundRunner } from '@capacitor/background-runner';
 import { App } from '@capacitor/app';
+import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 
 export const NATIVE = Capacitor.isNativePlatform();
 const LABEL = 'com.dvlvnt.kur.check';
@@ -79,4 +81,33 @@ export async function pullRunner() {
 export function onBackButton(handler) {
   if (!NATIVE) return;
   App.addListener('backButton', () => { if (!handler()) App.exitApp(); }).catch(() => {});
+}
+
+// Yedek dosyası: telefonda Belgeler/Kur klasörüne yazar, ardından paylaşma menüsünü açar
+// (Drive, WhatsApp, e-posta...). Tarayıcıda dosya olarak indirir.
+export async function saveBackup(name, text) {
+  if (!NATIVE) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    return { saved: true, shared: false };
+  }
+  let saved = false;
+  try {
+    await Filesystem.writeFile({ path: `Kur/${name}`, data: text, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true });
+    saved = true;
+  } catch { /* bazı telefonlarda Belgeler'e yazılamaz, paylaşma yeter */ }
+  let shared = false;
+  try {
+    const r = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
+    await Share.share({ title: 'Kur yedeği', files: [r.uri], dialogTitle: 'Yedeği nereye kaydedeyim?' });
+    shared = true;
+  } catch { /* paylaşma iptal edildi */ }
+  return { saved, shared };
+}
+
+// Her açılışta sessiz otomatik yedek: Belgeler/Kur/kur-otomatik-yedek.json
+export async function autoBackup(text) {
+  if (!NATIVE) return;
+  try { await Filesystem.writeFile({ path: 'Kur/kur-otomatik-yedek.json', data: text, directory: Directory.Documents, encoding: Encoding.UTF8, recursive: true }); } catch { /* yok */ }
 }

@@ -16,7 +16,7 @@ function ensureAudio() {
     for (let i = 0; i < n; i++) { const e = Math.exp(-i / (n * 0.12)); d[i] = (Math.random() * 2 - 1) * e * 0.9 + Math.sin(i * 0.9) * e * 0.4; }
   } catch { actx = null; }
 }
-window.addEventListener('pointerdown', ensureAudio, { once: true, capture: true });
+// tık sesi kaldırıldı: ses motoru hiç başlatılmıyor
 function click() {
   const now = performance.now();
   if (now - lastClick < 28) return;

@@ -13,7 +13,7 @@ import { createChart, timeLabel } from './chart.js';
 import { CURRENCIES, RANGES, quotes, series, setKey, hasKey, testKey, budget, DAILY, isCross } from './data.js';
 import { setupDebts, remaining as debtLeft } from './debt.js';
 import { setupHold } from './hold.js';
-import { NATIVE, tick, statusBar, statusBarColor, onBackButton, askPermission, notify, onNotificationTap, syncRunner, pullRunner } from './native.js';
+import { NATIVE, tick, statusBar, statusBarColor, onBackButton, saveBackup, autoBackup, askPermission, notify, onNotificationTap, syncRunner, pullRunner } from './native.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (id) => document.getElementById(id);
@@ -58,7 +58,7 @@ S = {
 if (!S.v2) { S.theme = 'pro'; S.v2 = true; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* dolu */ } };
 setKey(S.key);
-fx.sound = S.sound; fx.haptic = S.haptic; fx.onTick = () => tick(false);
+fx.sound = false; fx.haptic = S.haptic; fx.onTick = () => tick(false);
 
 const Q = {};            // anlık fiyatlar
 const last = {};         // son çizilen metin
@@ -854,8 +854,14 @@ function openSettings(first) {
       <div class="fin timein"><span>Saat</span><input id="oSumT" type="time" value="${pad(S.summary.h)}:${pad(S.summary.m)}"/></div>
       <h3 class="sub">Yenileme sıklığı</h3>
       <div class="opts">${[1, 2, 5].map((m) => `<button class="opt ${S.every === m ? 'sel' : ''}" data-e="${m}">${m} dakika</button>`).join('')}</div>
-      <label class="swrow switch"><span>Tık sesi</span><input type="checkbox" id="oSound" ${S.sound ? 'checked' : ''}/><i></i></label>
       <label class="swrow switch"><span>Titreşim</span><input type="checkbox" id="oHap" ${S.haptic ? 'checked' : ''}/><i></i></label>
+    </section>
+    <section class="setsec">
+      <h3 class="sub">Yedek</h3>
+      <p class="fine">Kurların, alarmların, altın borçların, ödemeler, birikimlerin, gönderimler ve bütün ayarlar tek dosyada. Telefon değişirse ya da uygulama silinirse bu dosyayla hepsi geri gelir.${S.lastBackup ? `<br>Son yedek: ${new Date(S.lastBackup).toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+      <div class="krow"><button class="btn primary" id="bkSave">Yedeği kaydet</button><button class="btn ghost" id="bkLoad">Yedekten geri yükle</button></div>
+      <input type="file" id="bkFile" accept=".json,application/json,text/plain,*/*" hidden/>
+      <p class="fine">Uygulama her açılışta Belgeler/Kur klasörüne otomatik yedek de alır. Dosyayı Drive'a ya da kendine WhatsApp ile gönderirsen telefon sıfırlansa bile kaybolmaz. Dosyada Twelve Data anahtarın da var, başkasıyla paylaşma.</p>
     </section>
     <section class="setsec">
       <h3 class="sub">Kaynaklar</h3>
@@ -890,9 +896,45 @@ function openSettings(first) {
     const sm = sh.querySelector('#oSum'), st = sh.querySelector('#oSumT');
     if (sm) sm.onchange = async (e) => { S.summary.on = e.target.checked; save(); sumReset = true; syncAll(); tick(false); if (S.summary.on) await askPermission(); };
     if (st) st.onchange = (e) => { const [h, m] = (e.target.value || '05:30').split(':').map(Number); S.summary.h = h; S.summary.m = m; save(); sumReset = true; syncAll(); toast(`Sabah özeti ${pad(h)}:${pad(m)}'da gelecek`); };
-    const so = sh.querySelector('#oSound'), ha = sh.querySelector('#oHap');
-    if (so) so.onchange = (e) => { S.sound = fx.sound = e.target.checked; save(); };
+    const ha = sh.querySelector('#oHap');
+    const bs = sh.querySelector('#bkSave'), bl = sh.querySelector('#bkLoad'), bf = sh.querySelector('#bkFile');
+    if (bs) bs.onclick = async () => {
+      tick(true);
+      const d = new Date(), name = `kur-yedek-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
+      S.lastBackup = Date.now(); save();
+      const r = await saveBackup(name, backupText());
+      toast(r.saved ? 'Yedek Belgeler/Kur klasörüne kaydedildi' : r.shared ? 'Yedek gönderildi' : 'Yedek kaydedilemedi');
+    };
+    if (bl) bl.onclick = () => { tick(false); bf.value = ''; bf.click(); };
+    if (bf) bf.onchange = async () => {
+      const f = bf.files && bf.files[0]; if (!f) return;
+      let data;
+      try { data = JSON.parse(await f.text()); } catch { toast('Bu dosya okunamadı'); return; }
+      if (!data || data.app !== 'kur' || !data.data || !data.data[KEY]) { toast('Bu bir Kur yedeği değil'); return; }
+      let st; try { st = JSON.parse(data.data[KEY]); } catch { st = null; }
+      const n = st ? `${(st.pairs || []).length} kur, ${(st.alarms || []).length} alarm, ${(st.debts || []).length} borç, ${((st.hold && st.hold.lots) || []).length} birikim kaydı` : '';
+      const when = data.at ? new Date(data.at).toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+      confirmRestore(`${when} tarihli yedek. İçinde ${n} var. Şu anki bilgilerin yerine bunlar gelecek.`, () => {
+        for (const k of Object.keys(localStorage)) if (k.startsWith('kur.')) localStorage.removeItem(k);
+        for (const [k, v] of Object.entries(data.data)) if (k.startsWith('kur.') && typeof v === 'string') localStorage.setItem(k, v);
+        sessionStorage.setItem('kur.restored', '1');
+        location.reload();
+      });
+    };
     if (ha) ha.onchange = (e) => { S.haptic = fx.haptic = e.target.checked; save(); };
+  });
+}
+
+/* ---------- yedek ---------- */
+function backupText() {
+  const data = {};
+  for (const k of Object.keys(localStorage)) if (k.startsWith('kur.')) data[k] = localStorage.getItem(k);
+  return JSON.stringify({ app: 'kur', v: 1, at: new Date().toISOString(), data }, null, 1);
+}
+function confirmRestore(text, ok) {
+  openSheet('Yedeği geri yükle', `<p class="lead">${esc(text)}</p><div class="krow"><button class="btn primary" id="rsOk">Geri yükle</button><button class="btn ghost" id="rsNo">Vazgeç</button></div>`, (sh, close) => {
+    sh.querySelector('#rsOk').onclick = () => { tick(true); ok(); };
+    sh.querySelector('#rsNo').onclick = () => { tick(false); close(); };
   });
 }
 
@@ -956,5 +998,7 @@ onNotificationTap((id) => { const t = target(id); if (t.debt) debts.open(t.debt)
   await pullBack();
   syncAll();
   await refresh(true);
-  if (!S.seen) setTimeout(() => openSettings(true), 900);
+  if (sessionStorage.getItem('kur.restored')) { sessionStorage.removeItem('kur.restored'); toast('Yedek geri yüklendi'); }
+  else if (!S.seen) setTimeout(() => openSettings(true), 900);
+  setTimeout(() => autoBackup(backupText()), 4000);
 })();
