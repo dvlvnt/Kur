@@ -45,7 +45,7 @@ export function remaining(d) {
 const GOLD = { id: 'XAUG/TRY', b: 'XAUG', q: 'TRY' };
 
 export function setupDebts(ctx) {
-  const { S, save, Q, $, SV, I, openSheet, tick, toast, syncAll } = ctx;
+  const { S, save, Q, $, SV, I, openSheet, tick, toast, syncAll, alarmEditor, alarmsInto, target, checkAlarms, debtQuotes } = ctx;
   if (!Array.isArray(S.debts)) S.debts = [];
   let open = null, chart = null, big = null;
 
@@ -88,6 +88,7 @@ export function setupDebts(ctx) {
   }
   async function paintCards(instant) {
     const g = await goldPrice();
+    if (g) checkAlarms(debtQuotes());
     document.querySelectorAll('#debts .dcard').forEach((el) => {
       const d = S.debts.find((x) => x.id === el.dataset.id);
       if (!d || !el._flap) return;
@@ -163,7 +164,7 @@ export function setupDebts(ctx) {
       const del = q('#dDel');
       if (del) del.onclick = () => {
         if (!confirmTwice(del)) return;
-        S.debts = S.debts.filter((x) => x.id !== d.id); save(); syncAll(); close(); closeDebt(); renderCards(); toast('Borç silindi');
+        S.debts = S.debts.filter((x) => x.id !== d.id); S.alarms = S.alarms.filter((a) => a.pair !== `debt:${d.id}`); save(); syncAll(); close(); closeDebt(); renderCards(); toast('Borç silindi');
       };
       paint();
     });
@@ -274,6 +275,7 @@ export function setupDebts(ctx) {
       <header class="dtop">
         <button class="ib" id="gBack" aria-label="Geri">${SV(I.back, 24, 2)}</button>
         <div class="dt"><b>${esc(d.who || 'Altın borcu')}</b><small>${esc(amountTxt(d.qty, d.unit, d.karat))} · ${esc(dateTxt(d.date))}</small></div>
+        ${paid ? '' : `<button class="ib" id="gBell" aria-label="Alarm kur">${SV(I.bell)}</button>`}
         <button class="ib" id="gEdit" aria-label="Düzenle">${SV('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>')}</button>
       </header>
       <div class="dprice gold"><span id="gBig"></span>${paid ? '<span class="stamp big" id="gStamp">ÖDENDİ</span>' : ''}</div>
@@ -281,6 +283,10 @@ export function setupDebts(ctx) {
       <div class="chartwrap short" id="gChart"><div class="cload" id="gLoad">Grafik yükleniyor</div></div>
       <p class="cnote" id="gNote"></p>
       <div class="dinfo" id="gInfo"></div>
+      ${paid ? '' : `<section class="dsec">
+        <div class="dsh"><h3>Alarmlar</h3><button class="link" id="gAlarm">Alarm ekle</button></div>
+        <div id="gAlarms"></div>
+      </section>`}
       <section class="dsec">
         <div class="dsh"><h3>Ödemeler</h3>${paid ? '' : '<button class="link" id="gPay">Ödeme ekle</button>'}</div>
         <div id="gPays">${(d.payments || []).length ? d.payments.slice().reverse().map((p) => `
@@ -291,6 +297,10 @@ export function setupDebts(ctx) {
     $('gBack').onclick = () => closeDebt();
     $('gEdit').onclick = () => { tick(false); editor(d); };
     const pay = $('gPay'); if (pay) pay.onclick = () => { tick(false); payment(d); };
+    const addAlarm = () => { tick(false); debtQuotes(); alarmEditor(target(`debt:${d.id}`)); };
+    if ($('gAlarm')) $('gAlarm').onclick = addAlarm;
+    if ($('gBell')) $('gBell').onclick = addAlarm;
+    refreshAlarms();
     el.querySelectorAll('.pdel').forEach((b) => b.onclick = () => {
       const id = b.closest('.srow').dataset.id;
       if (!b.dataset.sure) { b.dataset.sure = 1; b.classList.add('danger'); tick(true); toast('Silmek için tekrar dokun'); setTimeout(() => { delete b.dataset.sure; b.classList.remove('danger'); }, 2500); return; }
@@ -313,7 +323,10 @@ export function setupDebts(ctx) {
     // grafik: borcun TL karşılığı, alındığı günden bugüne
     const days = (Date.now() - Date.parse(d.date)) / 864e5;
     const rid = days <= 30 ? '1A' : days <= 90 ? '3A' : days <= 365 ? '1Y' : '5Y';
-    chart = createChart($('gChart'), { tick: () => tick(false) });
+    chart = createChart($('gChart'), {
+      tick: () => tick(false),
+      alarmMoved: (a) => { const x = S.alarms.find((y) => y.id === a.id); if (x) { x.value = Math.round(a.value); x.active = true; S.astate[a.id] = { armed: true }; save(); syncAll(); refreshAlarms(); toast(`Alarm ${n2(x.value, 0)} TL olarak güncellendi`); } },
+    });
     try {
       const { pts, note } = await series(GOLD, rid);
       if (open !== d) return;
@@ -328,10 +341,21 @@ export function setupDebts(ctx) {
       $('gLoad').hidden = true;
       $('gNote').textContent = note || '';
       chart.set(out, rid === '5Y' ? '1Y' : rid);
-      chart.alarms([{ id: 'ref', type: 'ref', value: d.recv, active: true, label: `Aldığın ${tl(d.recv)}` }]);
+      chartAlarms();
       chart.marks(pays.map((x) => ({ t: x.t })));
     } catch { $('gLoad').textContent = 'Grafik alınamadı'; }
     if (first && paid) stampAnim();
+  }
+  function chartAlarms() {
+    if (!chart || !open) return;
+    const own = S.alarms.filter((a) => a.pair === `debt:${open.id}` && a.type !== 'chg');
+    chart.alarms([{ id: 'ref', type: 'ref', value: open.recv, active: true, label: `Aldığın ${tl(open.recv)}` }, ...own]);
+  }
+  function refreshAlarms() {
+    const box = document.getElementById('gAlarms');
+    if (!box || !open) return;
+    alarmsInto(box, `debt:${open.id}`, 'Bu borç için alarm yok. Örneğin "150.000 TL altına inince" ya da "180.000 TL olunca" haber al.');
+    chartAlarms();
   }
   function stampAnim() {
     const s = document.getElementById('gStamp');
@@ -340,5 +364,5 @@ export function setupDebts(ctx) {
     tick(true);
   }
 
-  return { renderCards, paintCards, editor, closeDebt, isOpen: () => !!open };
+  return { renderCards, paintCards, editor, closeDebt, isOpen: () => !!open, open: openDebt, refreshAlarms };
 }

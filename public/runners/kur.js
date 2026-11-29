@@ -58,6 +58,7 @@ async function binance(sym) {
 
 function symsFor(p) {
   var out = [];
+  if (p.debt) return ['USD/TRY'];
   if (BIN[p.b] || BIN[p.q]) { var o = BIN[p.b] ? p.q : p.b; if (o !== 'USD') out.push('USD/' + o); }
   else if (METAL[p.b] || METAL[p.q]) { /* yalnızca resmi kaynak */ }
   else if (p.cross) { if (p.b !== 'USD') out.push(p.b + '/USD'); if (p.q !== 'USD') out.push('USD/' + p.q); }
@@ -66,6 +67,10 @@ function symsFor(p) {
 }
 
 async function priceOf(p, td) {
+  if (p.debt) {
+    var gp = await priceOf({ b: 'XAUG', q: 'TRY' }, td);
+    return gp ? { v: gp.v * p.has, prev: gp.prev ? gp.prev * p.has : null } : null;
+  }
   var b = p.b, q = p.q;
   if (BIN[b] || BIN[q]) {
     var a = BIN[b] ? b : q, other = BIN[b] ? q : b;
@@ -92,18 +97,28 @@ function checkAlarms(cfg, prices, state) {
     var pr = prices[a.pair]; if (!pr) return;
     var st = state[a.id] || { armed: true };
     if (st.done) return;
-    var hit = false, txt = '', name = label(a.pair);
-    if (a.type === 'up' && pr.v >= a.value) { hit = true; txt = name + ' ' + fmt(a.value) + ' üstüne çıktı: ' + fmt(pr.v); }
-    if (a.type === 'down' && pr.v <= a.value) { hit = true; txt = name + ' ' + fmt(a.value) + ' altına indi: ' + fmt(pr.v); }
+    var pd = cfg.pairs[a.pair] || {};
+    var isDebt = !!pd.debt, name = isDebt ? (pd.name || 'Altın borcu') : label(a.pair);
+    var V = isDebt ? fmt(a.value, 0) : fmt(a.value), C = isDebt ? fmt(pr.v, 0) : fmt(pr.v);
+    var hit = false, txt = '', away = true;
+    if (a.type === 'up' && pr.v >= a.value) { hit = true; txt = isDebt ? name + ': altın borcun ' + V + " TL'yi geçti, şimdi " + C + ' TL' : name + ' ' + V + ' üstüne çıktı: ' + C; }
+    if (a.type === 'down' && pr.v <= a.value) { hit = true; txt = isDebt ? name + ': altın borcun ' + V + " TL'nin altına indi, şimdi " + C + ' TL' : name + ' ' + V + ' altına indi: ' + C; }
+    if (a.type === 'near') {
+      var side = pr.v > a.value ? 1 : pr.v < a.value ? -1 : 0, dist = Math.abs(pr.v - a.value) / a.value;
+      var crossed = st.side != null && side !== 0 && side !== st.side;
+      if (dist <= 0.005 || crossed) { hit = true; txt = isDebt ? name + ': altın borcun ' + V + ' TL seviyesine geldi, şimdi ' + C + ' TL' : name + ' ' + V + ' seviyesine geldi: ' + C; }
+      away = dist > 0.01;
+      if (side !== 0) st.side = side;
+    }
     if (a.type === 'chg' && pr.prev) {
       var c = (pr.v - pr.prev) / pr.prev * 100;
-      if (Math.abs(c) >= a.value) { hit = true; txt = name + ' bugün ' + pct(c) + ': ' + fmt(pr.v); }
+      if (Math.abs(c) >= a.value) { hit = true; txt = name + ' bugün ' + pct(c) + ': ' + C; }
     }
     if (hit && st.armed) {
-      CapacitorNotifications.schedule([{ id: nid++, title: 'Kur alarmı', body: txt, channelId: 'kur-alarm', smallIcon: 'ic_stat_kur', autoCancel: true }]);
+      CapacitorNotifications.schedule([{ id: nid++, title: isDebt ? 'Altın borcu alarmı' : 'Kur alarmı', body: txt, channelId: 'kur-alarm', smallIcon: 'ic_stat_kur', autoCancel: true }]);
       st.armed = false; st.firedAt = Date.now();
       if (!a.repeat) st.done = true;
-    } else if (!hit && a.repeat) st.armed = true;
+    } else if (!hit && a.repeat && (a.type !== 'near' || away)) st.armed = true;
     state[a.id] = st;
   });
 }

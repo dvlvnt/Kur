@@ -179,7 +179,7 @@ function rowMenu(p) {
     </div>`, (sh, close) => {
     sh.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => {
       const a = b.dataset.a; tick(true); close();
-      if (a === 'alarm') setTimeout(() => alarmEditor(p), 260);
+      if (a === 'alarm') setTimeout(() => alarmEditor(target(p.id)), 260);
       if (a === 'top') { S.pairs = [p, ...S.pairs.filter((x) => x.id !== p.id)]; save(); renderBoard(); }
       if (a === 'del') {
         const el = rows.get(p.id)?.el;
@@ -240,6 +240,7 @@ async function refresh(force) {
   try {
     // dakikada 8 sorgu sınırı: en eski 7 kuru yenile
     const list = [...S.pairs].sort((a, b) => (Q[a.id]?.at || 0) - (Q[b.id]?.at || 0)).slice(0, 7);
+    if ((S.debts || []).length && !list.some((p) => p.id === 'XAUG/TRY')) list.push({ id: 'XAUG/TRY', b: 'XAUG', q: 'TRY' });
     const res = await quotes(list);
     let any = false, open = false, ff = false;
     for (const p of list) {
@@ -256,7 +257,7 @@ async function refresh(force) {
     statusMode = res.__auth ? 'auth' : res.__limit ? 'limit' : !any ? 'err' : !hasKey() ? 'nokey' : ff ? 'ff' : !open ? 'closed' : 'live';
     renderStatus();
     refreshConv();
-    checkAlarms(list.map((p) => p.id));
+    checkAlarms([...list.map((p) => p.id), ...debtQuotes()]);
     if (debts && S.debts.length) debts.paintCards(false);
     pushWidget();
   } catch (e) {
@@ -397,8 +398,8 @@ function openDetail(p) {
   chart.marks(S.sends.filter((s) => `${s.from}/${s.to}` === p.id).map((s) => ({ t: Date.parse(s.date) })));
   renderDetailAlarms(); renderDetailSends();
   $('dBack').onclick = closeDetail;
-  $('dBell').onclick = () => { tick(false); alarmEditor(p); };
-  $('dAdd').onclick = () => { tick(false); alarmEditor(p); };
+  $('dBell').onclick = () => { tick(false); alarmEditor(target(p.id)); };
+  $('dAdd').onclick = () => { tick(false); alarmEditor(target(p.id)); };
   $('ranges').addEventListener('click', (e) => {
     const b = e.target.closest('[data-r]'); if (!b || b.dataset.r === curRange) return;
     tick(true); curRange = b.dataset.r;
@@ -482,7 +483,24 @@ function renderStats(pts) {
 }
 
 /* ---------- alarmlar ---------- */
-const alarmText = (a) => a.type === 'up' ? `${fmt(a.value)} üstüne çıkınca` : a.type === 'down' ? `${fmt(a.value)} altına inince` : `Bir günde %${String(a.value).replace('.', ',')} değişince`;
+// alarm hedefi: bir kur ya da bir altın borcu ("debt:<id>")
+function target(id) {
+  if (id.startsWith('debt:')) {
+    const d = (S.debts || []).find((x) => `debt:${x.id}` === id);
+    return { id, debt: d, label: d ? (d.who || 'Altın borcu') : 'Silinmiş borç', unit: 'TL' };
+  }
+  const p = S.pairs.find((x) => x.id === id) || { id, b: id.split('/')[0], q: id.split('/')[1] };
+  return { id, pair: p, label: pname(p), unit: code(p.q) };
+}
+const vfmt = (t, v) => (t.debt ? fmt(v, 0) : fmt(v));
+function alarmText(a) {
+  const t = target(a.pair), v = vfmt(t, a.value), u = t.debt ? ' TL' : '';
+  if (a.type === 'up') return `${v}${u} üstüne çıkınca`;
+  if (a.type === 'down') return `${v}${u} altına inince`;
+  if (a.type === 'near') return `${v}${u} seviyesine gelince`;
+  return `Bir günde %${String(a.value).replace('.', ',')} değişince`;
+}
+const AICO = { up: '▲', down: '▼', near: '◆', chg: '±' };
 function renderDetailAlarms() {
   const box = $('dAlarms'); if (!box || !openPair) return;
   const list = S.alarms.filter((a) => a.pair === openPair.id);
@@ -490,35 +508,56 @@ function renderDetailAlarms() {
   bindAlarmRows(box);
   chart && chart.alarms(list);
 }
+function alarmsInto(box, id, empty) {
+  const list = S.alarms.filter((a) => a.pair === id);
+  box.innerHTML = list.length ? list.map(alarmRow).join('') : `<p class="empty">${empty}</p>`;
+  bindAlarmRows(box);
+  return list;
+}
 function alarmRow(a) {
+  const t = target(a.pair);
   return `<div class="arow ${a.active ? '' : 'off'}" data-id="${a.id}">
-    <span class="aico ${a.type}">${a.type === 'up' ? '▲' : a.type === 'down' ? '▼' : '±'}</span>
-    <div class="atx"><b>${esc(alarmText(a))}</b><small>${esc(pname(S.pairs.find((p) => p.id === a.pair) || { b: a.pair.split('/')[0], q: a.pair.split('/')[1] }))} · ${a.repeat ? 'her seferinde' : 'bir kez'}</small></div>
+    <span class="aico ${a.type}">${AICO[a.type] || '•'}</span>
+    <div class="atx"><b>${esc(alarmText(a))}</b><small>${esc(t.label)} · ${a.repeat ? 'her seferinde' : 'bir kez'}</small></div>
     <label class="sw"><input type="checkbox" ${a.active ? 'checked' : ''}/><i></i></label>
     <button class="ib sm del" aria-label="Sil">${SV(I.trash, 18)}</button>
   </div>`;
 }
+function afterAlarmChange() {
+  save(); syncAll(); renderBell();
+  if (openPair) renderDetailAlarms();
+  if (typeof debts !== 'undefined' && debts.isOpen()) debts.refreshAlarms();
+  const lb = document.getElementById('allAlarms'); if (lb) renderAllAlarms(lb);
+}
 function bindAlarmRows(box) {
   box.querySelectorAll('.arow').forEach((el) => {
     const a = S.alarms.find((x) => x.id === el.dataset.id);
-    el.querySelector('input').onchange = (e) => { a.active = e.target.checked; S.astate[a.id] = { armed: true }; save(); syncAll(); el.classList.toggle('off', !a.active); tick(false); chart && openPair && chart.alarms(S.alarms.filter((x) => x.pair === openPair.id)); renderBell(); };
+    el.querySelector('input').onchange = (e) => { a.active = e.target.checked; S.astate[a.id] = { armed: true }; tick(false); el.classList.toggle('off', !a.active); afterAlarmChange(); };
     el.querySelector('.del').onclick = () => {
       tick(true);
-      const go = () => { S.alarms = S.alarms.filter((x) => x !== a); delete S.astate[a.id]; save(); syncAll(); renderDetailAlarms(); renderBell(); const lb = document.getElementById('allAlarms'); if (lb) renderAllAlarms(lb); };
+      const go = () => { S.alarms = S.alarms.filter((x) => x !== a); delete S.astate[a.id]; afterAlarmChange(); };
       if (reduced) go(); else animate(el, { opacity: 0, transform: 'translateX(50px)' }, { duration: 0.22 }).then(go);
     };
-    el.querySelector('.atx').onclick = () => { const p = S.pairs.find((x) => x.id === a.pair); if (p && (!openPair || openPair.id !== p.id)) { document.querySelector('.sheetwrap .x')?.click(); setTimeout(() => openDetail(p), 260); } };
+    el.querySelector('.atx').onclick = () => {
+      const t = target(a.pair);
+      const inSheet = !!el.closest('.sheet');
+      if (t.debt) { if (inSheet) { document.querySelector('.sheetwrap .x')?.click(); setTimeout(() => debts.open(t.debt), 260); } return; }
+      const p = S.pairs.find((x) => x.id === a.pair);
+      if (p && inSheet) { document.querySelector('.sheetwrap .x')?.click(); setTimeout(() => openDetail(p), 260); }
+    };
   });
 }
 
-function alarmEditor(p, existing) {
-  const q = Q[p.id], cur = q ? q.v : null;
-  const a = existing ? { ...existing } : { id: uid(), pair: p.id, type: 'up', value: cur ? +(cur * 1.01).toPrecision(5) : 1, repeat: false, active: true };
-  openSheet(`${pname(p)} alarmı`, `
-    <p class="lead">${cur ? `Şu an: <b>${fmt(cur)}</b>` : 'Güncel kur henüz alınamadı.'}</p>
-    <div class="seg3" id="aType">
-      <button data-t="up">Üstüne çıkınca</button><button data-t="down">Altına inince</button><button data-t="chg">Günlük değişim</button>
-    </div>
+function alarmEditor(t, existing) {
+  if (!t.id) t = target(t);
+  const q = Q[t.id], cur = q ? q.v : null;
+  const types = t.debt ? [['up', 'Üstüne çıkınca'], ['down', 'Altına inince'], ['near', 'Bu rakama gelince']]
+    : [['up', 'Üstüne çıkınca'], ['down', 'Altına inince'], ['near', 'Bu fiyata gelince'], ['chg', 'Günlük değişim']];
+  const a = existing ? { ...existing } : { id: uid(), pair: t.id, type: 'up', value: cur ? +(cur * 1.01).toPrecision(t.debt ? 4 : 5) : 1, repeat: false, active: true };
+  const what = t.debt ? 'Borcun bugünkü karşılığı' : 'Şu an';
+  openSheet(`${t.label} alarmı`, `
+    <p class="lead">${cur ? `${what}: <b>${vfmt(t, cur)}${t.debt ? ' TL' : ''}</b>` : 'Güncel değer henüz alınamadı.'}</p>
+    <div class="${t.debt ? 'seg3' : 'seg4 tall'}" id="aType">${types.map(([k, l]) => `<button data-t="${k}">${l}</button>`).join('')}</div>
     <div class="valrow">
       <button class="step" data-s="-1" aria-label="Azalt">−</button>
       <div class="valbox"><input id="aVal" inputmode="decimal" /><span id="aUnit"></span></div>
@@ -531,30 +570,36 @@ function alarmEditor(p, existing) {
     const inp = sh.querySelector('#aVal');
     const paintType = () => {
       sh.querySelectorAll('#aType button').forEach((b) => b.classList.toggle('sel', b.dataset.t === a.type));
-      sh.querySelector('#aUnit').textContent = a.type === 'chg' ? '%' : code(p.q);
-      inp.value = a.type === 'chg' ? String(a.value).replace('.', ',') : fmt(a.value);
+      sh.querySelector('#aUnit').textContent = a.type === 'chg' ? '%' : t.unit;
+      inp.value = a.type === 'chg' ? String(a.value).replace('.', ',') : vfmt(t, a.value);
       hint();
     };
     const hint = () => {
-      const v = a.value;
-      let t = '';
-      if (a.type !== 'chg' && cur) { const d = (v - cur) / cur * 100; t = `Şu anki kurdan ${pct(d)} uzakta`; if (a.type === 'up' && v <= cur) t = 'Kur zaten bu değerin üstünde, hemen haber verir'; if (a.type === 'down' && v >= cur) t = 'Kur zaten bu değerin altında, hemen haber verir'; }
-      if (a.type === 'chg') t = 'Önceki kapanışa göre yükseliş ya da düşüş bu oranı geçince';
-      sh.querySelector('#aHint').textContent = t;
+      const v = a.value, name = t.debt ? 'Borç' : 'Kur';
+      let h = '';
+      if (a.type !== 'chg' && cur) {
+        const d = (v - cur) / cur * 100; h = `Şu ankinden ${pct(d)} uzakta`;
+        if (a.type === 'up' && v <= cur) h = `${name} zaten bu değerin üstünde, hemen haber verir`;
+        if (a.type === 'down' && v >= cur) h = `${name} zaten bu değerin altında, hemen haber verir`;
+        if (a.type === 'near') h = `${pct(d)} uzakta. Bu değere %0,5 yaklaşınca ya da üstünden geçince haber verir`;
+      }
+      if (a.type === 'chg') h = 'Önceki kapanışa göre yükseliş ya da düşüş bu oranı geçince';
+      sh.querySelector('#aHint').textContent = h;
     };
     sh.querySelector('#aType').onclick = (e) => {
       const b = e.target.closest('[data-t]'); if (!b) return; tick(false);
       const was = a.type; a.type = b.dataset.t;
       if (a.type === 'chg' && was !== 'chg') a.value = 1;
-      if (a.type !== 'chg' && was === 'chg') a.value = cur ? +(cur * (a.type === 'up' ? 1.01 : 0.99)).toPrecision(5) : 1;
+      if (a.type !== 'chg' && was === 'chg') a.value = cur ? +(cur * (a.type === 'down' ? 0.99 : 1.01)).toPrecision(5) : 1;
       paintType();
     };
     sh.querySelectorAll('.step').forEach((b) => {
       let rep = 0;
       const go = () => {
-        const s = +b.dataset.s;
-        if (a.type === 'chg') a.value = Math.max(0.1, Math.round((a.value + s * 0.1) * 10) / 10);
-        else { const stepv = Math.pow(10, -dp(a.value)) * (a.value > 1000 ? 10 : 50); a.value = Math.max(0, +(a.value + s * stepv).toFixed(dp(a.value))); }
+        const sgn = +b.dataset.s;
+        if (a.type === 'chg') a.value = Math.max(0.1, Math.round((a.value + sgn * 0.1) * 10) / 10);
+        else if (t.debt) { const stepv = a.value >= 100000 ? 1000 : 100; a.value = Math.max(0, Math.round((a.value + sgn * stepv) / stepv) * stepv); }
+        else { const stepv = Math.pow(10, -dp(a.value)) * (a.value > 1000 ? 10 : 50); a.value = Math.max(0, +(a.value + sgn * stepv).toFixed(dp(a.value))); }
         tick(false); paintType();
       };
       b.addEventListener('pointerdown', () => { go(); rep = setTimeout(function r() { go(); rep = setTimeout(r, 70); }, 380); });
@@ -567,14 +612,27 @@ function alarmEditor(p, existing) {
       a.active = true;
       S.alarms = existing ? S.alarms.map((x) => (x.id === a.id ? a : x)) : [...S.alarms, a];
       S.astate[a.id] = { armed: true };
-      save(); tick(true); close();
+      tick(true); close();
       await askPermission();
-      syncAll(); renderDetailAlarms(); renderBell();
+      afterAlarmChange();
       toast('Alarm kuruldu');
-      checkAlarms([p.id]);
+      checkAlarms([t.id]);
     };
     paintType();
   });
+}
+
+// borçların güncel TL karşılığını alarm kontrolü için hazırla
+function debtQuotes() {
+  const g = Q['XAUG/TRY'];
+  const ids = [];
+  if (!g) return ids;
+  for (const d of S.debts || []) {
+    const has = debtLeft(d);
+    Q[`debt:${d.id}`] = { v: has * g.v, prev: g.prev ? has * g.prev : null, at: g.at };
+    ids.push(`debt:${d.id}`);
+  }
+  return ids;
 }
 
 function checkAlarms(ids) {
@@ -582,17 +640,24 @@ function checkAlarms(ids) {
     if (!a.active || !ids.includes(a.pair)) continue;
     const q = Q[a.pair]; if (!q) continue;
     const st = S.astate[a.id] || (S.astate[a.id] = { armed: true });
-    const p = S.pairs.find((x) => x.id === a.pair) || { b: a.pair.split('/')[0], q: a.pair.split('/')[1] };
-    let hit = false, msg = '';
-    if (a.type === 'up' && q.v >= a.value) { hit = true; msg = `${pname(p)} ${fmt(a.value)} üstüne çıktı: ${fmt(q.v)}`; }
-    if (a.type === 'down' && q.v <= a.value) { hit = true; msg = `${pname(p)} ${fmt(a.value)} altına indi: ${fmt(q.v)}`; }
-    if (a.type === 'chg') { const c = changeOf(q); if (c != null && Math.abs(c) >= a.value) { hit = true; msg = `${pname(p)} bugün ${pct(c)}: ${fmt(q.v)}`; } }
+    const t = target(a.pair), name = t.label, v = vfmt(t, a.value), cv = vfmt(t, q.v), u = t.debt ? ' TL' : '';
+    let hit = false, msg = '', away = true;
+    if (a.type === 'up' && q.v >= a.value) { hit = true; msg = t.debt ? `${name}: altın borcun ${v} TL'yi geçti, şimdi ${cv} TL` : `${name} ${v} üstüne çıktı: ${cv}`; }
+    if (a.type === 'down' && q.v <= a.value) { hit = true; msg = t.debt ? `${name}: altın borcun ${v} TL'nin altına indi, şimdi ${cv} TL` : `${name} ${v} altına indi: ${cv}`; }
+    if (a.type === 'near') {
+      const side = Math.sign(q.v - a.value), dist = Math.abs(q.v - a.value) / a.value;
+      const crossed = st.side != null && side !== 0 && side !== st.side;
+      if (dist <= 0.005 || crossed) { hit = true; msg = t.debt ? `${name}: altın borcun ${v} TL seviyesine geldi, şimdi ${cv} TL` : `${name} ${v} seviyesine geldi: ${cv}`; }
+      away = dist > 0.01;
+      if (side !== 0) st.side = side;
+    }
+    if (a.type === 'chg') { const c = changeOf(q); if (c != null && Math.abs(c) >= a.value) { hit = true; msg = `${name} bugün ${pct(c)}: ${cv}${u}`; } }
     if (hit && st.armed) {
       st.armed = false; st.firedAt = Date.now();
       if (!a.repeat) a.active = false;
-      notify('Kur alarmı', msg, a.pair);
+      notify(t.debt ? 'Altın borcu alarmı' : 'Kur alarmı', msg, a.pair);
       showBanner(msg, a.pair);
-    } else if (!hit && a.repeat) st.armed = true;
+    } else if (!hit && a.repeat && (a.type !== 'near' || away)) st.armed = true;
   }
   save(); syncAll(); renderBell();
   if (openPair) renderDetailAlarms();
@@ -615,7 +680,7 @@ function showBanner(msg, pairId) {
   const b = $('banner');
   b.innerHTML = `<span class="bico">${SV(I.bell, 20)}</span><span class="btx">${esc(msg)}</span>`;
   b.hidden = false;
-  b.onclick = () => { b.hidden = true; const p = S.pairs.find((x) => x.id === pairId); if (p) openDetail(p); };
+  b.onclick = () => { b.hidden = true; const t = target(pairId); if (t.debt) debts.open(t.debt); else if (S.pairs.some((x) => x.id === pairId)) openDetail(t.pair); };
   tick(true);
   if (!reduced) animate(b, { transform: ['translateY(-120%)', 'translateY(0%)'] }, { type: 'spring', stiffness: 300, damping: 24 });
   clearTimeout(bannerT);
@@ -632,7 +697,10 @@ function syncAll() {
       const p = S.pairs.find((x) => x.id === id) || { b: id.split('/')[0], q: id.split('/')[1] };
       pairs[id] = { b: p.b, q: p.q, cross: isCross(p) };
     };
-    S.alarms.forEach((a) => add(a.pair));
+    S.alarms.forEach((a) => {
+      if (a.pair.startsWith('debt:')) { const t = target(a.pair); if (t.debt) pairs[a.pair] = { debt: true, has: debtLeft(t.debt), name: t.label }; }
+      else add(a.pair);
+    });
     const top = S.pairs.slice(0, 3).map((p) => p.id), sp = S.pairs.slice(0, 4).map((p) => p.id);
     top.forEach(add); sp.forEach(add);
     const b = budget();
@@ -837,7 +905,7 @@ boardClock(true);
 setInterval(() => { if (!document.hidden) boardClock(false); }, 15000);
 
 /* ---------- altın borcu ---------- */
-const debts = setupDebts({ S, save, Q, $, SV, I, openSheet, tick, toast, syncAll });
+const debts = setupDebts({ S, save, Q, $, SV, I, openSheet, tick, toast, syncAll, alarmEditor, alarmsInto, target, checkAlarms, debtQuotes });
 $('bGold').onclick = () => { tick(false); debts.editor(); };
 
 /* ---------- açılış ---------- */
@@ -847,7 +915,7 @@ renderBoard();
 renderBell();
 renderStatus();
 logo.reveal('KUR', 150);
-onNotificationTap((id) => { const p = S.pairs.find((x) => x.id === id); if (p) openDetail(p); });
+onNotificationTap((id) => { const t = target(id); if (t.debt) debts.open(t.debt); else if (S.pairs.some((x) => x.id === id)) openDetail(t.pair); });
 (async () => {
   if (!reduced) animate('.row', { opacity: [0, 1], transform: ['translateY(10px)', 'translateY(0)'] }, { duration: 0.5, delay: stagger(0.06, { startDelay: 0.25 }) });
   await pullBack();

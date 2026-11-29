@@ -361,3 +361,6 @@ body.th-airport .detail, body.th-airport .dtop { background: var(--bg); }
 .timein { margin-top: 10px; justify-content: space-between; padding-right: 10px; }
 .timein span { color: var(--mute); font-size: 14px; }
 .timein input { text-align: right; flex: 0 0 auto; width: 120px; }
+.seg4.tall { grid-template-columns: 1fr 1fr; }
+.seg4.tall button { height: 42px; }
+.aico.near { color: var(--brass); }

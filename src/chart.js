@@ -129,7 +129,7 @@ export function createChart(wrap, hooks) {
         }
         ctx.strokeStyle = a.active ? C.brass : 'rgba(211,174,91,0.35)'; ctx.lineWidth = dragA && dragA.a === a ? 2 : 1.2;
         ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r + 4, y); ctx.stroke(); ctx.setLineDash([]);
-        const label = `${a.type === 'up' ? '▲' : '▼'} ${fmt(a.value)}`;
+        const label = `${a.type === 'up' ? '▲' : a.type === 'near' ? '◆' : '▼'} ${fmt(a.value)}`;
         ctx.font = '700 12px "Barlow Condensed", sans-serif';
         const tw = ctx.measureText(label).width + 12;
         ctx.fillStyle = a.active ? C.brass : '#5a4d2e';
@@ -226,7 +226,7 @@ export function createChart(wrap, hooks) {
       const v = V(Math.max(PAD.t, Math.min(H - PAD.b, y)));
       const prev = dragA.a.value; dragA.a.value = +v.toPrecision(6);
       if (Math.floor(prev * 200 / pts[0].v) !== Math.floor(v * 200 / pts[0].v)) hooks.tick && hooks.tick();
-      tip.hidden = false; tip.innerHTML = `<b>${dragA.a.type === 'up' ? '▲' : '▼'} ${fmt(dragA.a.value)}</b><span>Alarm</span>`; placeTip(W - 140);
+      tip.hidden = false; tip.innerHTML = `<b>${dragA.a.type === 'up' ? '▲' : dragA.a.type === 'near' ? '◆' : '▼'} ${fmt(dragA.a.value)}</b><span>Alarm</span>`; placeTip(W - 140);
       draw(); return;
     }
     if (!ptrs.has(e.pointerId)) return;
