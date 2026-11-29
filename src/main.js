@@ -701,7 +701,7 @@ function syncAll() {
       if (a.pair.startsWith('debt:')) { const t = target(a.pair); if (t.debt) pairs[a.pair] = { debt: true, has: debtLeft(t.debt), name: t.label }; }
       else add(a.pair);
     });
-    const top = S.pairs.slice(0, 3).map((p) => p.id), sp = S.pairs.slice(0, 4).map((p) => p.id);
+    const top = S.pairs.slice(0, 6).map((p) => p.id), sp = S.pairs.slice(0, 4).map((p) => p.id);
     top.forEach(add); sp.forEach(add);
     const b = budget();
     const cfg = {
@@ -718,7 +718,7 @@ function syncAll() {
 // tabeladaki ilk üç kuru ana ekran widget'ı için hazırla
 function pushWidget() {
   const rowsW = [];
-  for (const p of S.pairs.slice(0, 3)) {
+  for (const p of S.pairs.slice(0, 6)) {
     const q = Q[p.id]; if (!q) continue;
     const c = changeOf(q);
     rowsW.push({ n: pname(p).toLocaleUpperCase('tr'), v: fmt(q.v), c: c == null ? '' : pct(c), d: c == null ? 0 : c > 0.05 ? 1 : c < -0.05 ? -1 : 0 });

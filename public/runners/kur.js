@@ -161,8 +161,10 @@ async function work(cfg) {
   if (sumDue) (sum.pairs || []).forEach(function (id) { if (cfg.pairs[id]) need[id] = cfg.pairs[id]; });
   if (sumDue && cfg.debts && cfg.debts.length) need['XAUG/TRY'] = { b: 'XAUG', q: 'TRY' };
 
-  var syms = {};
-  for (var id in need) symsFor(need[id]).forEach(function (s) { syms[s] = 1; });
+  var syms = {}, wfree = {};
+  (cfg.widget || []).slice(3).forEach(function (id) { wfree[id] = 1; });
+  (cfg.alarms || []).forEach(function (a) { if (a.active) delete wfree[a.pair]; });
+  for (var id in need) if (!wfree[id]) symsFor(need[id]).forEach(function (s) { syms[s] = 1; });
   var td = {};
   try { td = await tdQuote(cfg.key, Object.keys(syms), budget, cfg); } catch (e) { td = {}; }
   kvSet('kur.rb', budget);
