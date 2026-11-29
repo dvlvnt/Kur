@@ -8,6 +8,7 @@ import { Flap, fx, fmt, pct, dp } from './flap.js';
 import { createChart, timeLabel } from './chart.js';
 import { CURRENCIES, RANGES, quotes, series, setKey, hasKey, testKey, budget, DAILY, isCross } from './data.js';
 import { setupDebts, remaining as debtLeft } from './debt.js';
+import { setupHold } from './hold.js';
 import { NATIVE, tick, statusBar, askPermission, notify, onNotificationTap, syncRunner, pullRunner } from './native.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -89,6 +90,7 @@ $('app').innerHTML = `
     <button class="addpair" id="bGold">${SV(I.gold, 20)}<span>Altın borcu</span></button>
     <button class="addpair" id="bSend">${SV(I.send, 20)}<span>Gönderim</span></button>
   </div>
+  <section class="hold" id="hold"></section>
   <section class="debts" id="debts" hidden></section>
   <footer class="status" id="status"><i class="led"></i><span id="statusTxt">Yükleniyor</span></footer>
 </div>
@@ -259,6 +261,7 @@ async function refresh(force) {
     refreshConv();
     checkAlarms([...list.map((p) => p.id), ...debtQuotes()]);
     if (debts && S.debts.length) debts.paintCards(false);
+    if (hold && S.hold.lots.length) hold.paintCard();
     pushWidget();
   } catch (e) {
     statusMode = 'err'; renderStatus();
@@ -433,7 +436,7 @@ function closeDetail(fromPop) {
   }
   if (fromPop !== true && history.state && history.state.d) history.back();
 }
-window.addEventListener('popstate', () => { if (document.querySelector('.sheetwrap')) { document.querySelector('.sheetwrap .x')?.click(); history.pushState({ d: 1 }, ''); return; } if (openPair) closeDetail(true); else if (debts && debts.isOpen()) debts.closeDebt(true); });
+window.addEventListener('popstate', () => { if (document.querySelector('.sheetwrap')) { document.querySelector('.sheetwrap .x')?.click(); history.pushState({ d: 1 }, ''); return; } if (openPair) closeDetail(true); else if (debts && debts.isOpen()) debts.closeDebt(true); else if (hold && hold.isOpen()) hold.close(true); });
 
 function paintDetailPrice(first, restore) {
   if (!openPair || scrubbing) return;
@@ -908,9 +911,13 @@ setInterval(() => { if (!document.hidden) boardClock(false); }, 15000);
 const debts = setupDebts({ S, save, Q, $, SV, I, openSheet, tick, toast, syncAll, alarmEditor, alarmsInto, target, checkAlarms, debtQuotes });
 $('bGold').onclick = () => { tick(false); debts.editor(); };
 
+/* ---------- birikimler ---------- */
+const hold = setupHold({ S, save, Q, $, SV, I, openSheet, tick, toast, pickCurrency });
+
 /* ---------- açılış ---------- */
 statusBar();
 debts.renderCards();
+hold.renderCard();
 renderBoard();
 renderBell();
 renderStatus();
