@@ -47,12 +47,12 @@ a { color: var(--brass); }
 .fc .lo b, .fc .lf.fb b { bottom: 0; }
 .fc .lf.ft { transform-origin: 50% 100%; z-index: 2; backface-visibility: hidden; }
 .fc .lf.fb { transform-origin: 50% 0; transform: rotateX(90deg); z-index: 2; backface-visibility: hidden; }
-.fc::after { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - 0.5px); height: 1px; background: rgba(0, 0, 0, 0.7); z-index: 3; }
-.fc::before { content: ''; position: absolute; left: -1px; right: -1px; top: calc(50% - 2px); height: 4px; z-index: 4;
-  background: linear-gradient(90deg, #0b0c0e 0 2px, transparent 2px calc(100% - 2px), #0b0c0e calc(100% - 2px)); }
+.fc::after { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - 0.5px); height: 1px; background: rgba(0, 0, 0, 0.55); z-index: 3; }
+/* boş haneler görünmesin */
+.fc.blank { visibility: hidden; }
 .fc.narrow { width: calc(var(--cw) * 0.48); }
 .fc.narrow > span { background: transparent !important; }
-.fc.narrow::after, .fc.narrow::before { display: none; }
+.fc.narrow::after { display: none; }
 
 /* ---------- ana ekran ---------- */
 .board-screen { height: 100%; overflow-y: auto; padding-top: var(--safe-top); padding-bottom: calc(20px + var(--safe-bottom)); will-change: transform; }
@@ -95,10 +95,15 @@ a { color: var(--brass); }
 .lab small { display: block; font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rp { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .price .fc { --cw: 18px; --ch: 30px; }
-.chg .fc { --cw: 12px; --ch: 18px; }
-.chg .fc b { color: var(--mute); }
-.row.isup .chg .fc b { color: var(--up); }
-.row.isdown .chg .fc b { color: var(--down); }
+.pill { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 3px 9px 3px 7px; border-radius: 8px; font-family: var(--disp); font-weight: 600; font-size: 15px; line-height: 1.2;
+  color: var(--mute); background: rgba(255, 255, 255, 0.05); }
+.pill:empty { display: none; }
+.pill i { font-style: normal; font-size: 10px; }
+.pill .p { font-variant-numeric: tabular-nums; }
+.row[data-st="u"] .pill { color: var(--up); background: rgba(76, 195, 138, 0.12); }
+.row[data-st="w"] .pill { color: var(--down); background: rgba(238, 106, 82, 0.12); }
+.row[data-st="s"] .pill { color: var(--brass); background: rgba(211, 174, 91, 0.1); }
+.row .lab small { margin-top: 1px; }
 .row.stale .price .fc b { color: #D9D2C0; }
 .boardfoot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 12px 0; }
 .addpair { height: 66px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--ink);
@@ -314,7 +319,7 @@ a { color: var(--brass); }
 .boardwrap { margin: 0 12px; }
 .boardwrap .board { margin: 0; }
 .bhead { display: none; }
-.lflap, .stflap { display: none; }
+.lflap { display: none; }
 .opts.two { grid-template-columns: 1fr 1fr; }
 
 /* ---------- havalimanı teması ---------- */
@@ -338,14 +343,12 @@ body.th-airport .bclock .fc.narrow b { color: #0A0A0A; }
 body.th-airport .boardwrap .board { border-radius: 0 0 18px 18px; }
 body.th-airport .row { padding: 14px 14px 12px 14px; border-bottom-color: #161617; }
 body.th-airport .lab > b, body.th-airport .lab > small { display: none; }
-body.th-airport .lflap, body.th-airport .stflap { display: flex; }
-body.th-airport .lflap .fc { --cw: 15px; --ch: 25px; }
-body.th-airport .stflap { margin-top: 6px; }
-body.th-airport .stflap .fc { --cw: 11px; --ch: 18px; }
-body.th-airport .row[data-st="u"] .stflap .fc b { color: var(--up); }
-body.th-airport .row[data-st="w"] .stflap .fc b { color: var(--down); }
-body.th-airport .row[data-st="d"] .stflap .fc b { color: var(--mute); }
-body.th-airport .spark { opacity: 0.45; }
+body.th-airport .lflap { display: flex; }
+body.th-airport .lflap .fc { --cw: 16px; --ch: 26px; font-size: calc(var(--ch) * 0.72); }
+body.th-airport .lflap .fc.blank { display: none; }
+body.th-airport .spark { display: none; }
+body.th-airport .row { padding: 16px 16px 14px; }
+body.th-airport .pill { margin-top: 8px; }
 body.th-airport .price .fc { --cw: 17px; --ch: 28px; }
 body.th-airport #logo .fc b { color: #0A0A0A; }
 body.th-airport #logo .fc .hi, body.th-airport #logo .fc .ft { background: #FFD23F; }

@@ -110,11 +110,11 @@ function renderBoard() {
     const el = document.createElement('div');
     el.className = 'row'; el.dataset.id = p.id;
     el.innerHTML = `<canvas class="spark" aria-hidden="true"></canvas>
-      <div class="lab"><b>${esc(pname(p))}</b><small>${esc(cname(p.b))} → ${esc(cname(p.q))}</small><span class="lflap"></span><span class="stflap"></span></div>
-      <div class="rp"><span class="price"></span><span class="chg"></span></div>`;
+      <div class="lab"><b>${esc(pname(p))}</b><span class="lflap"></span><small>${esc(cname(p.b))} → ${esc(cname(p.q))}</small><span class="pill"></span></div>
+      <div class="rp"><span class="price"></span></div>`;
     b.appendChild(el);
-    const r = { el, p, price: new Flap(el.querySelector('.price'), 9), chg: new Flap(el.querySelector('.chg'), 7), spark: el.querySelector('.spark'), pts: null,
-      lab: new Flap(el.querySelector('.lflap'), 9, { align: 'left' }), st: new Flap(el.querySelector('.stflap'), 8, { align: 'left' }) };
+    const r = { el, p, price: new Flap(el.querySelector('.price'), 9), pill: el.querySelector('.pill'), spark: el.querySelector('.spark'), pts: null,
+      lab: new Flap(el.querySelector('.lflap'), 9, { align: 'left' }) };
     r.lab.set(pname(p).toLocaleUpperCase('tr'), { instant: true });
     rows.set(p.id, r);
     bindRow(r);
@@ -125,15 +125,14 @@ function renderBoard() {
 function changeOf(q) { return q && q.prev ? (q.v - q.prev) / q.prev * 100 : null; }
 function paintRow(r, instant) {
   const q = Q[r.p.id];
-  if (!q) { r.price.set('-', { instant }); r.chg.set('', { instant }); return; }
-  const txt = fmt(q.v), c = changeOf(q);
-  const ctxt = c == null ? '' : pct(c);
-  const stxt = c == null ? 'GÜNLÜK' : c > 0.05 ? 'YÜKSELDİ' : c < -0.05 ? 'DÜŞTÜ' : 'SABİT';
-  if (instant) { r.price.set(txt, { instant: true }); r.chg.set(ctxt, { instant: true }); r.st.set(stxt, { instant: true }); }
-  else { r.price.set(txt); r.chg.set(ctxt, { stagger: 30 }); r.st.set(stxt, { stagger: 40 }); }
-  r.el.dataset.st = c == null ? 'd' : c > 0.05 ? 'u' : c < -0.05 ? 'w' : 's';
-  r.el.classList.toggle('isup', c != null && c > 0.0001);
-  r.el.classList.toggle('isdown', c != null && c < -0.0001);
+  if (!q) { r.price.set('-', { instant }); r.pill.textContent = ''; return; }
+  const c = changeOf(q);
+  r.price.set(fmt(q.v), instant ? { instant: true } : {});
+  const st = c == null ? 'd' : c > 0.05 ? 'u' : c < -0.05 ? 'w' : 's';
+  const word = { u: 'Yükseldi', w: 'Düştü', s: 'Sabit', d: 'Günlük kur' }[st];
+  const arrow = { u: '▲', w: '▼', s: '■', d: '' }[st];
+  r.pill.innerHTML = `<i>${arrow}</i><span class="w">${word}</span>${c == null ? '' : `<span class="p">${pct(c)}</span>`}`;
+  r.el.dataset.st = st;
   r.el.classList.toggle('stale', q.src === 'ff');
 }
 async function loadSpark(r) {
@@ -805,6 +804,7 @@ function openSettings(first) {
       S.theme = x.dataset.th; save(); tick(true); applyTheme();
       sh.querySelectorAll('[data-th]').forEach((y) => y.classList.toggle('sel', y === x));
       for (const r of rows.values()) { r.lab.reveal(pname(r.p).toLocaleUpperCase('tr')); if (Q[r.p.id]) paintRow(r, true); }
+      for (const r of rows.values()) drawSpark(r);
     });
     const sm = sh.querySelector('#oSum'), st = sh.querySelector('#oSumT');
     if (sm) sm.onchange = async (e) => { S.summary.on = e.target.checked; save(); sumReset = true; syncAll(); tick(false); if (S.summary.on) await askPermission(); };

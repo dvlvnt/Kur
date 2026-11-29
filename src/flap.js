@@ -41,7 +41,7 @@ function cellHTML(ch) {
 class Cell {
   constructor(el, ch) {
     this.el = el; this.ch = ch; this.queue = []; this.busy = false;
-    el.className = `fc${/[.,:]/.test(ch) ? ' narrow' : ''}`;
+    el.className = `fc${/[.,:]/.test(ch) ? ' narrow' : ''}${ch === ' ' ? ' blank' : ''}`;
     el.innerHTML = cellHTML(ch);
     [this.hi, this.lo, this.lt, this.lb] = el.children;
   }
@@ -51,6 +51,7 @@ class Cell {
     for (const s of [this.hi, this.lo, this.lt, this.lb]) s.firstChild.textContent = c;
     this.lt.style.transform = ''; this.lb.style.transform = 'rotateX(90deg)';
     this.el.classList.toggle('narrow', /[.,:]/.test(ch));
+    this.el.classList.toggle('blank', ch === ' ');
   }
   to(ch, delay = 0, speed = 1) {
     if (ch === this.ch && !this.busy && !this.queue.length) return;
@@ -70,6 +71,7 @@ class Cell {
     if (reduced) { this.setNow(this.queue.pop()); this.queue = []; this.busy = false; return; }
     this.busy = true;
     const next = this.queue.shift(), prev = this.ch;
+    this.el.classList.remove('blank');
     const c = next === ' ' ? ' ' : next, p = prev === ' ' ? ' ' : prev;
     const dur = (this.queue.length ? 55 : 90) / speed;
     this.hi.firstChild.textContent = c;      // yeni değer üstte, kapak arkasında
@@ -87,6 +89,7 @@ class Cell {
         this.lt.style.transform = ''; this.lb.style.transform = 'rotateX(90deg)';
         this.ch = next;
         this.el.classList.toggle('narrow', /[.,:]/.test(next));
+        this.el.classList.toggle('blank', next === ' ');
         this.run(speed);
       };
     };
