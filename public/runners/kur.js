@@ -1,35 +1,46 @@
-// Kur arka plan kontrolü: uygulama kapalıyken ~15 dakikada bir alarmlara bakar.
+// Kur arka plan işleri (~15 dakikada bir): alarm kontrolü, sabah özeti, ana ekran widget'ı.
 // Bu dosya web görünümünde değil, ayrı bir JavaScript ortamında çalışır.
 
 var OZ = 31.1034768;
 var BIN = { XAUG: ['PAXGUSDT', OZ], BTC: ['BTCUSDT', 1], ETH: ['ETHUSDT', 1] };
-var DAILY = 790, RUNNER_CAP = 320;
+var METAL = { XAGG: 'XAG' };
+var DAILY = 790, RUNNER_CAP = 300;
 
 function kvGet(k, d) {
-  try { var r = CapacitorKV.get(k); var v = r && r.value; return v ? JSON.parse(v) : d; } catch (e) { return d; }
+  try {
+    var r = CapacitorKV.get(k);
+    var v = typeof r === 'string' ? r : (r && r.value);
+    return v ? JSON.parse(v) : d;
+  } catch (e) { return d; }
 }
 function kvSet(k, v) { CapacitorKV.set(k, JSON.stringify(v)); }
-function today() { return new Date().toISOString().slice(0, 10); }
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+// telefonun yerel saati (uygulamadan gelen saat dilimi farkıyla)
+function localNow(cfg) { return new Date(Date.now() - (cfg.tzOff || 0) * 60000); }
+function dayKey(cfg) { return localNow(cfg).toISOString().slice(0, 10); }
+function utcDay() { return new Date().toISOString().slice(0, 10); }
 
-function fmt(v) {
-  var a = Math.abs(v), d = a < 1 ? 5 : a < 100 ? 4 : a < 10000 ? 2 : 0;
-  var s = v.toFixed(d).split('.');
+function dpOf(v) { var a = Math.abs(v); return a === 0 ? 2 : a < 1 ? 5 : a < 100 ? 4 : a < 10000 ? 2 : 0; }
+function fmt(v, d) {
+  if (d === undefined) d = dpOf(v);
+  var s = Math.abs(v).toFixed(d).split('.');
   var i = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return s[1] ? i + ',' + s[1] : i;
+  return (v < 0 ? '-' : '') + (s[1] ? i + ',' + s[1] : i);
 }
+function pct(c) { return (c > 0 ? '+' : c < 0 ? '-' : '') + '%' + Math.abs(c).toFixed(2).replace('.', ','); }
+function label(id) { return id.replace('XAUG', 'ALTIN').replace('XAGG', 'GÜMÜŞ'); }
 
-async function getJSON(url) {
-  var r = await fetch(url);
-  return await r.json();
-}
+async function getJSON(url) { var r = await fetch(url); return await r.json(); }
 
-async function tdQuote(key, syms, budget) {
+async function tdQuote(key, syms, budget, cfg) {
   if (!key || !syms.length) return {};
+  var h = localNow(cfg).getUTCHours();
+  if (h < 6) return {}; // gece: ücretsiz kaynaklar yeter
   if (budget.n + syms.length > DAILY || budget.r + syms.length > RUNNER_CAP) return {};
   budget.n += syms.length; budget.r += syms.length;
   var j = await getJSON('https://api.twelvedata.com/quote?symbol=' + encodeURIComponent(syms.join(',')) + '&apikey=' + encodeURIComponent(key));
-  var map = syms.length === 1 ? {} : j;
-  if (syms.length === 1) map[syms[0]] = j;
+  var map = {};
+  if (syms.length === 1) map[syms[0]] = j; else map = j || {};
   var out = {};
   for (var i = 0; i < syms.length; i++) {
     var q = map[syms[i]];
@@ -37,18 +48,24 @@ async function tdQuote(key, syms, budget) {
   }
   return out;
 }
-
 async function ffRate(b, q) {
-  var j = await getJSON('https://api.frankfurter.dev/v2/rate/' + b + '/' + q);
-  return j && j.rate ? { v: +j.rate, prev: null } : null;
+  try { var j = await getJSON('https://api.frankfurter.dev/v2/rate/' + b + '/' + q); return j && j.rate ? { v: +j.rate, prev: null } : null; } catch (e) { return null; }
 }
-
 async function binance(sym) {
   var j = await getJSON('https://data-api.binance.vision/api/v3/ticker/24hr?symbol=' + sym);
   return { v: +j.lastPrice, prev: +j.openPrice };
 }
 
-async function priceOf(p, td, key) {
+function symsFor(p) {
+  var out = [];
+  if (BIN[p.b] || BIN[p.q]) { var o = BIN[p.b] ? p.q : p.b; if (o !== 'USD') out.push('USD/' + o); }
+  else if (METAL[p.b] || METAL[p.q]) { /* yalnızca resmi kaynak */ }
+  else if (p.cross) { if (p.b !== 'USD') out.push(p.b + '/USD'); if (p.q !== 'USD') out.push('USD/' + p.q); }
+  else out.push(p.b + '/' + p.q);
+  return out;
+}
+
+async function priceOf(p, td) {
   var b = p.b, q = p.q;
   if (BIN[b] || BIN[q]) {
     var a = BIN[b] ? b : q, other = BIN[b] ? q : b;
@@ -58,73 +75,125 @@ async function priceOf(p, td, key) {
     var v = t.v / BIN[a][1] * fx.v, prev = t.prev / BIN[a][1] * (fx.prev || fx.v);
     return BIN[q] ? { v: 1 / v, prev: 1 / prev } : { v: v, prev: prev };
   }
+  if (METAL[b]) { var m = await ffRate(METAL[b], q); return m ? { v: m.v / OZ, prev: null } : null; }
   var s = b + '/' + q;
   if (td[s]) return td[s];
-  if (td[b + '/USD'] && td['USD/' + q]) return { v: td[b + '/USD'].v * td['USD/' + q].v, prev: null };
+  if (td[b + '/USD'] && td['USD/' + q]) {
+    var x = td[b + '/USD'], y = td['USD/' + q];
+    return { v: x.v * y.v, prev: x.prev && y.prev ? x.prev * y.prev : null };
+  }
   return await ffRate(b, q);
 }
 
-async function check(resolve, reject) {
-  try {
-    var cfg = kvGet('kur.cfg', null);
-    if (!cfg || !cfg.alarms || !cfg.alarms.length) { resolve(); return; }
-    var state = kvGet('kur.state', {});
-    var budget = kvGet('kur.rb', { day: today(), n: 0, r: 0 });
-    if (budget.day !== today()) budget = { day: today(), n: 0, r: 0 };
-    if (typeof cfg.used === 'number' && cfg.usedDay === today()) budget.n = Math.max(budget.n, cfg.used);
+function checkAlarms(cfg, prices, state) {
+  var nid = 3000 + (Date.now() % 1000);
+  (cfg.alarms || []).forEach(function (a) {
+    if (!a.active) return;
+    var pr = prices[a.pair]; if (!pr) return;
+    var st = state[a.id] || { armed: true };
+    if (st.done) return;
+    var hit = false, txt = '', name = label(a.pair);
+    if (a.type === 'up' && pr.v >= a.value) { hit = true; txt = name + ' ' + fmt(a.value) + ' üstüne çıktı: ' + fmt(pr.v); }
+    if (a.type === 'down' && pr.v <= a.value) { hit = true; txt = name + ' ' + fmt(a.value) + ' altına indi: ' + fmt(pr.v); }
+    if (a.type === 'chg' && pr.prev) {
+      var c = (pr.v - pr.prev) / pr.prev * 100;
+      if (Math.abs(c) >= a.value) { hit = true; txt = name + ' bugün ' + pct(c) + ': ' + fmt(pr.v); }
+    }
+    if (hit && st.armed) {
+      CapacitorNotifications.schedule([{ id: nid++, title: 'Kur alarmı', body: txt, channelId: 'kur-alarm', smallIcon: 'ic_stat_kur', autoCancel: true }]);
+      st.armed = false; st.firedAt = Date.now();
+      if (!a.repeat) st.done = true;
+    } else if (!hit && a.repeat) st.armed = true;
+    state[a.id] = st;
+  });
+}
 
-    var active = cfg.alarms.filter(function (a) { return a.active; });
-    var pairs = {}, syms = {};
-    active.forEach(function (a) {
-      var p = cfg.pairs[a.pair]; if (!p) return;
-      pairs[a.pair] = p;
-      if (BIN[p.b] || BIN[p.q]) { var o = BIN[p.b] ? p.q : p.b; if (o !== 'USD') syms['USD/' + o] = 1; }
-      else if (p.cross) { if (p.b !== 'USD') syms[p.b + '/USD'] = 1; if (p.q !== 'USD') syms['USD/' + p.q] = 1; }
-      else syms[p.b + '/' + p.q] = 1;
+function summaryText(cfg, prices) {
+  var lines = [];
+  (cfg.summary.pairs || []).forEach(function (id) {
+    var p = prices[id]; if (!p) return;
+    var c = p.prev ? ' (' + pct((p.v - p.prev) / p.prev * 100) + ')' : '';
+    lines.push(label(id) + ' ' + fmt(p.v) + c);
+  });
+  var g = prices['XAUG/TRY'];
+  if (g && cfg.debts && cfg.debts.length) {
+    var has = 0; cfg.debts.forEach(function (d) { has += d.has; });
+    if (has > 0.005) lines.push('Altın borcun ≈ ' + fmt(has * g.v, 0) + ' TL');
+  }
+  return lines;
+}
+
+// yerel saati SimpleDateFormat'ın beklediği biçimde yaz (sonundaki Z harf olarak okunur)
+function localStamp(cfg, h, m) {
+  var d = localNow(cfg);
+  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + 'T' + pad(h) + ':' + pad(m) + ':00.000Z';
+}
+
+async function work(cfg) {
+  var state = kvGet('kur.state', {});
+  var budget = kvGet('kur.rb', { day: utcDay(), n: 0, r: 0 });
+  if (budget.day !== utcDay()) budget = { day: utcDay(), n: 0, r: 0 };
+  if (cfg.usedDay === utcDay()) budget.n = Math.max(budget.n, cfg.used || 0);
+
+  // hangi kurlar lazım
+  var need = {};
+  (cfg.alarms || []).forEach(function (a) { if (a.active && cfg.pairs[a.pair]) need[a.pair] = cfg.pairs[a.pair]; });
+  (cfg.widget || []).forEach(function (id) { if (cfg.pairs[id]) need[id] = cfg.pairs[id]; });
+  var sum = cfg.summary || {};
+  var now = localNow(cfg), mins = now.getUTCHours() * 60 + now.getUTCMinutes(), T = (sum.h || 0) * 60 + (sum.m || 0);
+  var sumDay = kvGet('kur.sumday', '');
+  var sumDue = sum.on && sumDay !== dayKey(cfg) && mins >= T - 120 && mins <= T + 120;
+  if (sumDue) (sum.pairs || []).forEach(function (id) { if (cfg.pairs[id]) need[id] = cfg.pairs[id]; });
+  if (sumDue && cfg.debts && cfg.debts.length) need['XAUG/TRY'] = { b: 'XAUG', q: 'TRY' };
+
+  var syms = {};
+  for (var id in need) symsFor(need[id]).forEach(function (s) { syms[s] = 1; });
+  var td = {};
+  try { td = await tdQuote(cfg.key, Object.keys(syms), budget, cfg); } catch (e) { td = {}; }
+  kvSet('kur.rb', budget);
+
+  var prices = {};
+  for (var k in need) { try { prices[k] = await priceOf(need[k], td); } catch (e) { prices[k] = null; } }
+
+  checkAlarms(cfg, prices, state);
+  kvSet('kur.state', state);
+
+  // ana ekran widget'ı
+  if (cfg.widget && cfg.widget.length) {
+    var rows = [];
+    cfg.widget.forEach(function (id) {
+      var p = prices[id]; if (!p) return;
+      var c = p.prev ? (p.v - p.prev) / p.prev * 100 : null;
+      rows.push({ n: label(id), v: fmt(p.v), c: c == null ? '' : pct(c), d: c == null ? 0 : c > 0.05 ? 1 : c < -0.05 ? -1 : 0 });
     });
-    var td = {};
-    try { td = await tdQuote(cfg.key, Object.keys(syms), budget); } catch (e) { td = {}; }
-    kvSet('kur.rb', budget);
+    if (rows.length) kvSet('kur.widget', { at: pad(now.getUTCHours()) + ':' + pad(now.getUTCMinutes()), rows: rows });
+  }
 
-    var prices = {};
-    for (var id in pairs) { try { prices[id] = await priceOf(pairs[id], td, cfg.key); } catch (e) { prices[id] = null; } }
-
-    var nid = 3000;
-    active.forEach(function (a) {
-      var pr = prices[a.pair]; if (!pr) return;
-      var st = state[a.id] || { armed: true };
-      var hit = false, txt = '';
-      var name = a.pair.replace('XAUG', 'Gram altın');
-      if (a.type === 'up' && pr.v >= a.value) { hit = true; txt = name + ' ' + fmt(a.value) + ' üstüne çıktı: ' + fmt(pr.v); }
-      if (a.type === 'down' && pr.v <= a.value) { hit = true; txt = name + ' ' + fmt(a.value) + ' altına indi: ' + fmt(pr.v); }
-      if (a.type === 'chg' && pr.prev) {
-        var c = (pr.v - pr.prev) / pr.prev * 100;
-        if (Math.abs(c) >= a.value) { hit = true; txt = name + ' bugün %' + Math.abs(c).toFixed(2).replace('.', ',') + (c > 0 ? ' yükseldi' : ' düştü') + ': ' + fmt(pr.v); }
-      }
-      if (hit && st.armed) {
-        CapacitorNotifications.schedule([{ id: nid++, title: 'Kur alarmı', body: txt, channelId: 'kur-alarm', smallIcon: 'ic_stat_kur', autoCancel: true, extra: { pair: a.pair } }]);
-        st.armed = false; st.firedAt = Date.now(); st.fired = true;
-        if (!a.repeat) st.done = true;
-      } else if (!hit && a.repeat) {
-        // koşul ortadan kalkınca tekrar kur
-        st.armed = true;
-      }
-      state[a.id] = st;
-    });
-    kvSet('kur.state', state);
-    resolve();
-  } catch (err) {
-    reject(err);
+  // sabah özeti: saatinden önce hazırlanıp tam saatinde gösterilir
+  if (sumDue) {
+    var lines = summaryText(cfg, prices);
+    if (lines.length) {
+      var n = { id: 4100, title: 'Günaydın, bugünün kurları', body: lines.slice(0, 2).join(' · '), largeBody: lines.join('\n'), channelId: 'kur-ozet', smallIcon: 'ic_stat_kur', autoCancel: true };
+      if (mins < T) n.scheduleAt = localStamp(cfg, sum.h, sum.m);
+      CapacitorNotifications.schedule([n]);
+      kvSet('kur.sumday', dayKey(cfg));
+    }
   }
 }
 
-addEventListener('check', function (resolve, reject) { check(resolve, reject); });
+addEventListener('check', function (resolve, reject) {
+  var cfg = kvGet('kur.cfg', null);
+  if (!cfg) { resolve(); return; }
+  work(cfg).then(function () { resolve(); }, function (e) { reject(e); });
+});
 
 // uygulama ayarları gönderir
 addEventListener('sync', function (resolve, reject, args) {
   try {
     kvSet('kur.cfg', args.cfg);
     if (args.state) kvSet('kur.state', args.state);
+    if (args.widget) kvSet('kur.widget', args.widget);
+    if (args.resetSummary) kvSet('kur.sumday', '');
     resolve();
   } catch (e) { reject(e); }
 });

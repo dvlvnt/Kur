@@ -135,6 +135,7 @@ export class Flap {
 /* ---------- sayı biçimi ---------- */
 export function dp(v) {
   const a = Math.abs(v);
+  if (a === 0) return 2;
   return a < 0.01 ? 6 : a < 1 ? 5 : a < 100 ? 4 : a < 10000 ? 2 : 0;
 }
 export function fmt(v, d = dp(v)) {

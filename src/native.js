@@ -27,6 +27,7 @@ async function channel() {
   if (!NATIVE || chan) return;
   chan = true;
   try {
+    await LocalNotifications.createChannel({ id: 'kur-ozet', name: 'Sabah özeti', description: 'Her sabah günün kurları', importance: 3, visibility: 1 });
     await LocalNotifications.createChannel({ id: 'kur-alarm', name: 'Kur alarmları', description: 'Belirlediğin kura ulaşınca', importance: 5, visibility: 1, vibration: true, lights: true, lightColor: '#D3AE5B' });
   } catch { /* yok */ }
 }
@@ -59,10 +60,10 @@ export function onNotificationTap(fn) {
 }
 
 // arka plan çalıştırıcısına ayarları gönder
-export async function syncRunner(cfg, state) {
+export async function syncRunner(cfg, state, extra = {}) {
   if (!NATIVE) return;
   await channel();
-  try { await BackgroundRunner.dispatchEvent({ label: LABEL, event: 'sync', details: { cfg, state } }); } catch (e) { console.warn('runner sync', e); }
+  try { await BackgroundRunner.dispatchEvent({ label: LABEL, event: 'sync', details: { cfg, state, ...extra } }); } catch (e) { console.warn('runner sync', e); }
 }
 export async function pullRunner() {
   if (!NATIVE) return null;

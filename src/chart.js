@@ -41,7 +41,7 @@ export function createChart(wrap, hooks) {
   function bounds() {
     let lo = Infinity, hi = -Infinity;
     for (const p of pts) { if (p.v < lo) lo = p.v; if (p.v > hi) hi = p.v; }
-    for (const a of alarms) if (a.type !== 'chg') { const near = Math.abs(a.value - pts[pts.length - 1].v) / pts[pts.length - 1].v < 0.25; if (near) { lo = Math.min(lo, a.value); hi = Math.max(hi, a.value); } }
+    for (const a of alarms) if (a.type === 'ref') { lo = Math.min(lo, a.value); hi = Math.max(hi, a.value); } else if (a.type !== 'chg') { const near = Math.abs(a.value - pts[pts.length - 1].v) / pts[pts.length - 1].v < 0.25; if (near) { lo = Math.min(lo, a.value); hi = Math.max(hi, a.value); } }
     const m = (hi - lo) * 0.12 || hi * 0.002;
     return [lo - m, hi + m];
   }
@@ -120,6 +120,13 @@ export function createChart(wrap, hooks) {
         if (a.type === 'chg') continue;
         const y = Y(a.value);
         if (y < PAD.t - 4 || y > H - PAD.b + 4) continue;
+        if (a.type === 'ref') {
+          ctx.strokeStyle = 'rgba(241,235,218,0.4)'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
+          ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r + 4, y); ctx.stroke(); ctx.setLineDash([]);
+          ctx.font = '600 12px "Barlow Condensed", sans-serif'; ctx.fillStyle = 'rgba(241,235,218,0.7)'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+          ctx.fillText(a.label || '', PAD.l + 4, y - 3); ctx.textBaseline = 'alphabetic';
+          continue;
+        }
         ctx.strokeStyle = a.active ? C.brass : 'rgba(211,174,91,0.35)'; ctx.lineWidth = dragA && dragA.a === a ? 2 : 1.2;
         ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r + 4, y); ctx.stroke(); ctx.setLineDash([]);
         const label = `${a.type === 'up' ? '▲' : '▼'} ${fmt(a.value)}`;
@@ -206,7 +213,7 @@ export function createChart(wrap, hooks) {
     // alarm çizgisine yakınsa sürükle
     if (ptrs.size === 0) {
       for (const a of alarms) {
-        if (a.type === 'chg') continue;
+        if (a.type === 'chg' || a.type === 'ref') continue;
         if (Math.abs(Y(a.value) - y) < 16 && x > W * 0.35) { dragA = { a, id: e.pointerId }; hooks.tick && hooks.tick(); draw(); return; }
       }
     }

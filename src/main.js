@@ -7,6 +7,7 @@ import { animate, stagger } from 'motion';
 import { Flap, fx, fmt, pct, dp } from './flap.js';
 import { createChart, timeLabel } from './chart.js';
 import { CURRENCIES, RANGES, quotes, series, setKey, hasKey, testKey, budget, DAILY, isCross } from './data.js';
+import { setupDebts, remaining as debtLeft } from './debt.js';
 import { NATIVE, tick, statusBar, askPermission, notify, onNotificationTap, syncRunner, pullRunner } from './native.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -31,6 +32,7 @@ const I = {
   send: '<path d="M4 12h12M12 6l6 6-6 6"/><path d="M20 5v14"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  gold: '<path d="M3 18l3-7h6l3 7z"/><path d="M9 11l2-5h6l3 7"/><path d="M15 18h6l-1-3"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
 };
 
@@ -41,7 +43,8 @@ try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
 if (!S || typeof S !== 'object') S = {};
 const DEF_PAIRS = [['EUR', 'TRY'], ['EUR', 'PLN'], ['PLN', 'TRY'], ['USD', 'TRY'], ['XAUG', 'TRY']];
 S = {
-  key: '', seen: false, sound: true, haptic: true, every: 1,
+  key: '', seen: false, sound: true, haptic: true, every: 1, theme: 'airport',
+  summary: { on: true, h: 5, m: 30 },
   pairs: DEF_PAIRS.map(([b, q]) => ({ id: `${b}/${q}`, b, q })),
   conv: { amt: 100, b: 'EUR', q: 'TRY' },
   alarms: [], astate: {}, sends: [],
@@ -77,11 +80,16 @@ $('app').innerHTML = `
     </div>
     <p class="crate" id="cRate"></p>
   </section>
-  <section class="board" id="board" aria-label="Kurlar"></section>
+  <section class="boardwrap">
+    <div class="bhead"><span class="bh1">Kur</span><span class="bh2">Fiyat</span><span class="bclock" id="bclock"></span></div>
+    <div class="board" id="board" aria-label="Kurlar"></div>
+  </section>
   <div class="boardfoot">
-    <button class="addpair" id="bAdd">${SV(I.plus, 18)}<span>Kur ekle</span></button>
-    <button class="addpair" id="bSend">${SV(I.send, 18)}<span>Gönderim hesabı</span></button>
+    <button class="addpair" id="bAdd">${SV(I.plus, 20)}<span>Kur ekle</span></button>
+    <button class="addpair" id="bGold">${SV(I.gold, 20)}<span>Altın borcu</span></button>
+    <button class="addpair" id="bSend">${SV(I.send, 20)}<span>Gönderim</span></button>
   </div>
+  <section class="debts" id="debts" hidden></section>
   <footer class="status" id="status"><i class="led"></i><span id="statusTxt">Yükleniyor</span></footer>
 </div>
 <div class="detail" id="detail" hidden></div>
@@ -102,10 +110,12 @@ function renderBoard() {
     const el = document.createElement('div');
     el.className = 'row'; el.dataset.id = p.id;
     el.innerHTML = `<canvas class="spark" aria-hidden="true"></canvas>
-      <div class="lab"><b>${esc(pname(p))}</b><small>${esc(cname(p.b))} → ${esc(cname(p.q))}</small></div>
+      <div class="lab"><b>${esc(pname(p))}</b><small>${esc(cname(p.b))} → ${esc(cname(p.q))}</small><span class="lflap"></span><span class="stflap"></span></div>
       <div class="rp"><span class="price"></span><span class="chg"></span></div>`;
     b.appendChild(el);
-    const r = { el, p, price: new Flap(el.querySelector('.price'), 9), chg: new Flap(el.querySelector('.chg'), 7), spark: el.querySelector('.spark'), pts: null };
+    const r = { el, p, price: new Flap(el.querySelector('.price'), 9), chg: new Flap(el.querySelector('.chg'), 7), spark: el.querySelector('.spark'), pts: null,
+      lab: new Flap(el.querySelector('.lflap'), 9, { align: 'left' }), st: new Flap(el.querySelector('.stflap'), 8, { align: 'left' }) };
+    r.lab.set(pname(p).toLocaleUpperCase('tr'), { instant: true });
     rows.set(p.id, r);
     bindRow(r);
     if (Q[p.id]) paintRow(r, true);
@@ -118,8 +128,10 @@ function paintRow(r, instant) {
   if (!q) { r.price.set('-', { instant }); r.chg.set('', { instant }); return; }
   const txt = fmt(q.v), c = changeOf(q);
   const ctxt = c == null ? '' : pct(c);
-  if (instant) { r.price.set(txt, { instant: true }); r.chg.set(ctxt, { instant: true }); }
-  else { r.price.set(txt); r.chg.set(ctxt, { stagger: 30 }); }
+  const stxt = c == null ? 'GÜNLÜK' : c > 0.05 ? 'YÜKSELDİ' : c < -0.05 ? 'DÜŞTÜ' : 'SABİT';
+  if (instant) { r.price.set(txt, { instant: true }); r.chg.set(ctxt, { instant: true }); r.st.set(stxt, { instant: true }); }
+  else { r.price.set(txt); r.chg.set(ctxt, { stagger: 30 }); r.st.set(stxt, { stagger: 40 }); }
+  r.el.dataset.st = c == null ? 'd' : c > 0.05 ? 'u' : c < -0.05 ? 'w' : 's';
   r.el.classList.toggle('isup', c != null && c > 0.0001);
   r.el.classList.toggle('isdown', c != null && c < -0.0001);
   r.el.classList.toggle('stale', q.src === 'ff');
@@ -246,6 +258,8 @@ async function refresh(force) {
     renderStatus();
     refreshConv();
     checkAlarms(list.map((p) => p.id));
+    if (debts && S.debts.length) debts.paintCards(false);
+    pushWidget();
   } catch (e) {
     statusMode = 'err'; renderStatus();
   } finally { busy = false; schedule(); }
@@ -419,7 +433,7 @@ function closeDetail(fromPop) {
   }
   if (fromPop !== true && history.state && history.state.d) history.back();
 }
-window.addEventListener('popstate', () => { if (document.querySelector('.sheetwrap')) { document.querySelector('.sheetwrap .x')?.click(); history.pushState({ d: 1 }, ''); return; } if (openPair) closeDetail(true); });
+window.addEventListener('popstate', () => { if (document.querySelector('.sheetwrap')) { document.querySelector('.sheetwrap .x')?.click(); history.pushState({ d: 1 }, ''); return; } if (openPair) closeDetail(true); else if (debts && debts.isOpen()) debts.closeDebt(true); });
 
 function paintDetailPrice(first, restore) {
   if (!openPair || scrubbing) return;
@@ -575,7 +589,7 @@ function checkAlarms(ids) {
     if (a.type === 'down' && q.v <= a.value) { hit = true; msg = `${pname(p)} ${fmt(a.value)} altına indi: ${fmt(q.v)}`; }
     if (a.type === 'chg') { const c = changeOf(q); if (c != null && Math.abs(c) >= a.value) { hit = true; msg = `${pname(p)} bugün ${pct(c)}: ${fmt(q.v)}`; } }
     if (hit && st.armed) {
-      st.armed = false;
+      st.armed = false; st.firedAt = Date.now();
       if (!a.repeat) a.active = false;
       notify('Kur alarmı', msg, a.pair);
       showBanner(msg, a.pair);
@@ -610,18 +624,41 @@ function showBanner(msg, pairId) {
 }
 
 /* ---------- arka plan eşitleme ---------- */
-let syncT = 0;
+let syncT = 0, widgetData = null, sumReset = false;
 function syncAll() {
   clearTimeout(syncT);
   syncT = setTimeout(() => {
     const pairs = {};
-    for (const a of S.alarms) {
-      const p = S.pairs.find((x) => x.id === a.pair) || { b: a.pair.split('/')[0], q: a.pair.split('/')[1] };
-      pairs[a.pair] = { b: p.b, q: p.q, cross: isCross(p) };
-    }
+    const add = (id) => {
+      const p = S.pairs.find((x) => x.id === id) || { b: id.split('/')[0], q: id.split('/')[1] };
+      pairs[id] = { b: p.b, q: p.q, cross: isCross(p) };
+    };
+    S.alarms.forEach((a) => add(a.pair));
+    const top = S.pairs.slice(0, 3).map((p) => p.id), sp = S.pairs.slice(0, 4).map((p) => p.id);
+    top.forEach(add); sp.forEach(add);
     const b = budget();
-    syncRunner({ key: S.key, pairs, alarms: S.alarms, used: b.n, usedDay: b.day }, S.astate);
+    const cfg = {
+      key: S.key, pairs, alarms: S.alarms, used: b.n, usedDay: b.day, tzOff: new Date().getTimezoneOffset(),
+      widget: top, summary: { ...S.summary, pairs: sp },
+      debts: (S.debts || []).map((d) => ({ has: debtLeft(d) })).filter((d) => d.has > 0.005),
+    };
+    const extra = {};
+    if (widgetData) { extra.widget = widgetData; widgetData = null; }
+    if (sumReset) { extra.resetSummary = true; sumReset = false; }
+    syncRunner(cfg, S.astate, extra);
   }, 400);
+}
+// tabeladaki ilk üç kuru ana ekran widget'ı için hazırla
+function pushWidget() {
+  const rowsW = [];
+  for (const p of S.pairs.slice(0, 3)) {
+    const q = Q[p.id]; if (!q) continue;
+    const c = changeOf(q);
+    rowsW.push({ n: pname(p).toLocaleUpperCase('tr'), v: fmt(q.v), c: c == null ? '' : pct(c), d: c == null ? 0 : c > 0.05 ? 1 : c < -0.05 ? -1 : 0 });
+  }
+  if (!rowsW.length) return;
+  widgetData = { at: hm(new Date()), rows: rowsW };
+  syncAll();
 }
 async function pullBack() {
   const r = await pullRunner();
@@ -630,8 +667,8 @@ async function pullBack() {
   for (const a of S.alarms) {
     const st = r.state[a.id];
     if (!st) continue;
-    if (st.done && a.active) { a.active = false; changed = true; }
-    if (st.armed === false && S.astate[a.id]?.armed !== false) { S.astate[a.id] = { ...S.astate[a.id], armed: false }; changed = true; }
+    const mine = S.astate[a.id] || {};
+    if ((st.firedAt || 0) > (mine.firedAt || 0)) { S.astate[a.id] = { ...st, done: false }; changed = true; if (st.done && a.active) a.active = false; }
   }
   if (r.rb && r.rb.day === budget().day) {
     try { const b = budget(); if (r.rb.n > b.n) { b.n = r.rb.n; localStorage.setItem('kur.budget', JSON.stringify(b)); } } catch { /* yok */ }
@@ -730,6 +767,11 @@ function openSettings(first) {
       <h3 class="sub">Bugünkü sorgu hakkı</h3>
       <div class="meter"><i style="width:${Math.min(100, b.n / DAILY * 100).toFixed(1)}%"></i></div>
       <p class="fine">${b.n} / ${DAILY} kullanıldı. Her gün Türkiye saatiyle 03:00'te sıfırlanır. Dolunca resmi kurlar gösterilir.</p>
+      <h3 class="sub">Görünüm</h3>
+      <div class="opts two">${[['airport', 'Havalimanı'], ['tabela', 'Büro tabelası']].map(([k, l]) => `<button class="opt ${S.theme === k ? 'sel' : ''}" data-th="${k}">${l}</button>`).join('')}</div>
+      <h3 class="sub">Sabah özeti</h3>
+      <label class="swrow switch"><span>Her sabah günün kurlarını bildir<small>Tabeladaki ilk dört kur ve altın borcun</small></span><input type="checkbox" id="oSum" ${S.summary.on ? 'checked' : ''}/><i></i></label>
+      <div class="fin timein"><span>Saat</span><input id="oSumT" type="time" value="${pad(S.summary.h)}:${pad(S.summary.m)}"/></div>
       <h3 class="sub">Yenileme sıklığı</h3>
       <div class="opts">${[1, 2, 5].map((m) => `<button class="opt ${S.every === m ? 'sel' : ''}" data-e="${m}">${m} dakika</button>`).join('')}</div>
       <label class="swrow switch"><span>Tık sesi</span><input type="checkbox" id="oSound" ${S.sound ? 'checked' : ''}/><i></i></label>
@@ -759,6 +801,14 @@ function openSettings(first) {
     const skip = sh.querySelector('#kSkip');
     if (skip) skip.onclick = () => { S.seen = true; save(); close(); };
     sh.querySelectorAll('[data-e]').forEach((x) => x.onclick = () => { S.every = +x.dataset.e; save(); tick(false); sh.querySelectorAll('[data-e]').forEach((y) => y.classList.toggle('sel', y === x)); schedule(); });
+    sh.querySelectorAll('[data-th]').forEach((x) => x.onclick = () => {
+      S.theme = x.dataset.th; save(); tick(true); applyTheme();
+      sh.querySelectorAll('[data-th]').forEach((y) => y.classList.toggle('sel', y === x));
+      for (const r of rows.values()) { r.lab.reveal(pname(r.p).toLocaleUpperCase('tr')); if (Q[r.p.id]) paintRow(r, true); }
+    });
+    const sm = sh.querySelector('#oSum'), st = sh.querySelector('#oSumT');
+    if (sm) sm.onchange = async (e) => { S.summary.on = e.target.checked; save(); sumReset = true; syncAll(); tick(false); if (S.summary.on) await askPermission(); };
+    if (st) st.onchange = (e) => { const [h, m] = (e.target.value || '05:30').split(':').map(Number); S.summary.h = h; S.summary.m = m; save(); sumReset = true; syncAll(); toast(`Sabah özeti ${pad(h)}:${pad(m)}'da gelecek`); };
     const so = sh.querySelector('#oSound'), ha = sh.querySelector('#oHap');
     if (so) so.onchange = (e) => { S.sound = fx.sound = e.target.checked; save(); };
     if (ha) ha.onchange = (e) => { S.haptic = fx.haptic = e.target.checked; save(); };
@@ -775,8 +825,24 @@ function toast(text) {
   setTimeout(() => animate(t, { opacity: 0 }, { duration: 0.35 }).then(() => t.remove()), 2200);
 }
 
+/* ---------- tema ve tabela saati ---------- */
+function applyTheme() {
+  document.body.classList.toggle('th-airport', S.theme === 'airport');
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = S.theme === 'airport' ? '#050505' : '#0F1012';
+}
+applyTheme();
+const bclock = new Flap($('bclock'), 5);
+function boardClock(instant) { bclock.set(hm(new Date()), { instant }); }
+boardClock(true);
+setInterval(() => { if (!document.hidden) boardClock(false); }, 15000);
+
+/* ---------- altın borcu ---------- */
+const debts = setupDebts({ S, save, Q, $, SV, I, openSheet, tick, toast, syncAll });
+$('bGold').onclick = () => { tick(false); debts.editor(); };
+
 /* ---------- açılış ---------- */
 statusBar();
+debts.renderCards();
 renderBoard();
 renderBell();
 renderStatus();
@@ -784,8 +850,8 @@ logo.reveal('KUR', 150);
 onNotificationTap((id) => { const p = S.pairs.find((x) => x.id === id); if (p) openDetail(p); });
 (async () => {
   if (!reduced) animate('.row', { opacity: [0, 1], transform: ['translateY(10px)', 'translateY(0)'] }, { duration: 0.5, delay: stagger(0.06, { startDelay: 0.25 }) });
+  await pullBack();
+  syncAll();
   await refresh(true);
-  pullBack();
   if (!S.seen) setTimeout(() => openSettings(true), 900);
 })();
-syncAll();
