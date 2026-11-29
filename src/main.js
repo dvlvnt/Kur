@@ -2,6 +2,10 @@ import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource-variable/schibsted-grotesk';
+import '@fontsource/ibm-plex-sans/400.css';
+import '@fontsource/ibm-plex-sans/500.css';
+import '@fontsource/ibm-plex-sans/600.css';
+import '@fontsource/ibm-plex-sans/700.css';
 import './style.css';
 import { animate, stagger } from 'motion';
 import { Flap, fx, fmt, pct, dp } from './flap.js';
@@ -9,7 +13,7 @@ import { createChart, timeLabel } from './chart.js';
 import { CURRENCIES, RANGES, quotes, series, setKey, hasKey, testKey, budget, DAILY, isCross } from './data.js';
 import { setupDebts, remaining as debtLeft } from './debt.js';
 import { setupHold } from './hold.js';
-import { NATIVE, tick, statusBar, askPermission, notify, onNotificationTap, syncRunner, pullRunner } from './native.js';
+import { NATIVE, tick, statusBar, statusBarColor, askPermission, notify, onNotificationTap, syncRunner, pullRunner } from './native.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (id) => document.getElementById(id);
@@ -44,13 +48,14 @@ try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { S = null; }
 if (!S || typeof S !== 'object') S = {};
 const DEF_PAIRS = [['EUR', 'TRY'], ['EUR', 'PLN'], ['PLN', 'TRY'], ['USD', 'TRY'], ['XAUG', 'TRY']];
 S = {
-  key: '', seen: false, sound: true, haptic: true, every: 1, theme: 'airport',
+  key: '', seen: false, sound: true, haptic: true, every: 1, theme: 'pro',
   summary: { on: true, h: 5, m: 30 },
   pairs: DEF_PAIRS.map(([b, q]) => ({ id: `${b}/${q}`, b, q })),
   conv: { amt: 100, b: 'EUR', q: 'TRY' },
   alarms: [], astate: {}, sends: [],
   ...S,
 };
+if (!S.v2) { S.theme = 'pro'; S.v2 = true; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* dolu */ } };
 setKey(S.key);
 fx.sound = S.sound; fx.haptic = S.haptic; fx.onTick = () => tick(false);
@@ -63,7 +68,7 @@ let lastUpdate = 0, statusMode = '', marketOpen = true;
 $('app').innerHTML = `
 <div class="board-screen" id="home">
   <header class="top">
-    <div class="brand"><span id="logo"></span></div>
+    <div class="brand"><span id="logo"></span><div class="wm"><b>Kur</b><span class="hstat" id="hstat"><i class="led"></i><span id="hstatTxt">Yükleniyor</span></span></div></div>
     <div class="tbtns">
       <button class="ib" id="bAlarms" aria-label="Alarmlar">${SV(I.bell)}<i id="aCount"></i></button>
       <button class="ib" id="bSettings" aria-label="Ayarlar">${SV(I.gear)}</button>
@@ -81,6 +86,7 @@ $('app').innerHTML = `
     </div>
     <p class="crate" id="cRate"></p>
   </section>
+  <div class="sectitle"><h2>Kurlar</h2><button class="link" id="bAdd2">Kur ekle</button></div>
   <section class="boardwrap">
     <div class="bhead"><span class="bh1">Kur</span><span class="bh2">Fiyat</span><span class="bclock" id="bclock"></span></div>
     <div class="board" id="board" aria-label="Kurlar"></div>
@@ -112,8 +118,8 @@ function renderBoard() {
     const el = document.createElement('div');
     el.className = 'row'; el.dataset.id = p.id;
     el.innerHTML = `<canvas class="spark" aria-hidden="true"></canvas>
-      <div class="lab"><b>${esc(pname(p))}</b><span class="lflap"></span><small>${esc(cname(p.b))} → ${esc(cname(p.q))}</small><span class="pill"></span></div>
-      <div class="rp"><span class="price"></span></div>`;
+      <div class="lab"><b>${esc(pname(p))}</b><span class="lflap"></span><small>${esc(cname(p.b))} → ${esc(cname(p.q))}</small></div>
+      <div class="rp"><span class="price"></span><span class="pill"></span></div>`;
     b.appendChild(el);
     const r = { el, p, price: new Flap(el.querySelector('.price'), 9), pill: el.querySelector('.pill'), spark: el.querySelector('.spark'), pts: null,
       lab: new Flap(el.querySelector('.lflap'), 9, { align: 'left' }) };
@@ -153,10 +159,11 @@ function drawSpark(r) {
   const up = pts[pts.length - 1].v >= pts[0].v;
   c.beginPath();
   pts.forEach((p, i) => { const x = i / (pts.length - 1) * w, y = h - 6 - (p.v - lo) / (hi - lo || 1) * (h - 12); i ? c.lineTo(x, y) : c.moveTo(x, y); });
-  c.strokeStyle = up ? 'rgba(76,195,138,0.32)' : 'rgba(238,106,82,0.32)'; c.lineWidth = 1.4; c.stroke();
+  const pro = S.theme === 'pro';
+  c.strokeStyle = pro ? (up ? '#34D399' : '#F87171') : (up ? 'rgba(76,195,138,0.32)' : 'rgba(238,106,82,0.32)'); c.lineWidth = pro ? 1.6 : 1.4; c.lineJoin = 'round'; c.stroke();
   c.lineTo(w, h); c.lineTo(0, h); c.closePath();
   const g = c.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, up ? 'rgba(76,195,138,0.08)' : 'rgba(238,106,82,0.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  g.addColorStop(0, up ? `rgba(52,211,153,${pro ? 0.18 : 0.08})` : `rgba(248,113,113,${pro ? 0.18 : 0.08})`); g.addColorStop(1, 'rgba(0,0,0,0)');
   c.fillStyle = g; c.fill();
 }
 
@@ -288,6 +295,9 @@ function renderStatus() {
   }[statusMode] || ['', 'Yükleniyor'];
   $('status').className = `status ${m[0]}`;
   $('statusTxt').textContent = m[1];
+  const short = { live: `Canlı · ${t}`, closed: `Piyasa kapalı · ${t}`, ff: `Kısmen resmi kur · ${t}`, nokey: 'Resmi günlük kurlar', limit: 'Resmi kurlar (sorgu hakkı doldu)', auth: 'Anahtar geçersiz', err: 'Bağlantı yok' }[statusMode] || 'Yükleniyor';
+  $('hstat').className = `hstat ${m[0]}`;
+  $('hstatTxt').textContent = short;
 }
 $('status').onclick = () => { tick(false); refresh(true); };
 
@@ -828,7 +838,7 @@ function openSettings(first) {
         <li>Hesabındaki <b>API Keys</b> bölümünden anahtarı kopyala.</li>
         <li>Buraya yapıştırıp kaydet.</li>
       </ol>
-      <div class="keyrow"><input id="kIn" type="password" autocomplete="off" spellcheck="false" placeholder="Anahtarı yapıştır" value="${esc(S.key)}"/><button class="ib sm" id="kShow" aria-label="Göster">👁</button></div>
+      <div class="keyrow"><input id="kIn" type="password" autocomplete="off" spellcheck="false" placeholder="Anahtarı yapıştır" value="${esc(S.key)}"/><button class="ib sm" id="kShow" aria-label="Anahtarı göster">${SV('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', 20)}</button></div>
       <p class="kmsg" id="kMsg">${S.key ? 'Anahtar kayıtlı.' : 'Anahtar yok: resmi günlük kurlar kullanılıyor.'}</p>
       <div class="krow"><button class="btn primary" id="kSave">Kaydet ve dene</button>${S.key ? '<button class="btn ghost" id="kDel">Anahtarı sil</button>' : ''}</div>
     </section>
@@ -838,7 +848,7 @@ function openSettings(first) {
       <div class="meter"><i style="width:${Math.min(100, b.n / DAILY * 100).toFixed(1)}%"></i></div>
       <p class="fine">${b.n} / ${DAILY} kullanıldı. Her gün Türkiye saatiyle 03:00'te sıfırlanır. Dolunca resmi kurlar gösterilir.</p>
       <h3 class="sub">Görünüm</h3>
-      <div class="opts two">${[['airport', 'Havalimanı'], ['tabela', 'Büro tabelası']].map(([k, l]) => `<button class="opt ${S.theme === k ? 'sel' : ''}" data-th="${k}">${l}</button>`).join('')}</div>
+      <div class="opts">${[['pro', 'Sade'], ['airport', 'Havalimanı'], ['tabela', 'Büro tabelası']].map(([k, l]) => `<button class="opt ${S.theme === k ? 'sel' : ''}" data-th="${k}">${l}</button>`).join('')}</div>
       <h3 class="sub">Sabah özeti</h3>
       <label class="swrow switch"><span>Her sabah günün kurlarını bildir<small>Tabeladaki ilk dört kur ve altın borcun</small></span><input type="checkbox" id="oSum" ${S.summary.on ? 'checked' : ''}/><i></i></label>
       <div class="fin timein"><span>Saat</span><input id="oSumT" type="time" value="${pad(S.summary.h)}:${pad(S.summary.m)}"/></div>
@@ -899,7 +909,10 @@ function toast(text) {
 /* ---------- tema ve tabela saati ---------- */
 function applyTheme() {
   document.body.classList.toggle('th-airport', S.theme === 'airport');
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = S.theme === 'airport' ? '#050505' : '#0F1012';
+  document.body.classList.toggle('th-pro', S.theme === 'pro');
+  const col = S.theme === 'airport' ? '#050505' : S.theme === 'pro' ? '#0B1120' : '#0F1012';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = col;
+  statusBarColor(col);
 }
 applyTheme();
 const bclock = new Flap($('bclock'), 5);
@@ -910,12 +923,14 @@ setInterval(() => { if (!document.hidden) boardClock(false); }, 15000);
 /* ---------- altın borcu ---------- */
 const debts = setupDebts({ S, save, Q, $, SV, I, openSheet, tick, toast, syncAll, alarmEditor, alarmsInto, target, checkAlarms, debtQuotes });
 $('bGold').onclick = () => { tick(false); debts.editor(); };
+$('bAdd2').onclick = () => $('bAdd').click();
 
 /* ---------- birikimler ---------- */
 const hold = setupHold({ S, save, Q, $, SV, I, openSheet, tick, toast, pickCurrency });
 
 /* ---------- açılış ---------- */
 statusBar();
+applyTheme();
 debts.renderCards();
 hold.renderCard();
 renderBoard();

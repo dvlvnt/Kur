@@ -16,6 +16,10 @@ export function tick(strong) {
   else try { navigator.vibrate && navigator.vibrate(strong ? 10 : 3); } catch { /* yok */ }
 }
 
+export function statusBarColor(c) {
+  if (!NATIVE) return;
+  StatusBar.setBackgroundColor({ color: c }).catch(() => {});
+}
 export function statusBar() {
   if (!NATIVE) return;
   StatusBar.setBackgroundColor({ color: '#0F1012' }).catch(() => {});

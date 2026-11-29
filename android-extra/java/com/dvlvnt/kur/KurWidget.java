@@ -85,7 +85,7 @@ public class KurWidget extends AppWidgetProvider {
                         v.setTextViewTextSize(CHG[i], TypedValue.COMPLEX_UNIT_SP, chgSp);
                         v.setViewVisibility(CHG[i], narrow || r.optString("c").isEmpty() ? View.GONE : View.VISIBLE);
                         int d = r.optInt("d", 0);
-                        v.setTextColor(CHG[i], d > 0 ? Color.parseColor("#5BD38A") : d < 0 ? Color.parseColor("#FF6B5B") : Color.parseColor("#8C8A80"));
+                        v.setTextColor(CHG[i], d > 0 ? Color.parseColor("#34D399") : d < 0 ? Color.parseColor("#F87171") : Color.parseColor("#94A3B8"));
                     } else {
                         v.setViewVisibility(ROW[i], View.GONE);
                     }

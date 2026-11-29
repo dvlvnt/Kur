@@ -3,7 +3,17 @@
 import { fmt, pct } from './flap.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const C = { up: '#4CC38A', down: '#EE6A52', ink: '#F1EBDA', mute: 'rgba(241,235,218,0.42)', grid: 'rgba(241,235,218,0.07)', brass: '#D3AE5B' };
+const C = { up: '#4CC38A', down: '#EE6A52', ink: '#F1EBDA', mute: 'rgba(241,235,218,0.42)', grid: 'rgba(241,235,218,0.07)', brass: '#D3AE5B', font: '"Barlow Condensed", sans-serif' };
+// renkler ve yazı tipi seçili temadan gelir
+function themeColors() {
+  const cs = getComputedStyle(document.body), v = (n, d) => cs.getPropertyValue(n).trim() || d;
+  C.up = v('--up', C.up); C.down = v('--down', C.down); C.brass = v('--brass', C.brass); C.font = v('--disp', C.font);
+  const pro = document.body.classList.contains('th-pro');
+  C.ink = pro ? '#F1F5F9' : '#F1EBDA';
+  C.mute = pro ? 'rgba(148,163,184,0.9)' : 'rgba(241,235,218,0.42)';
+  C.grid = pro ? 'rgba(148,163,184,0.12)' : 'rgba(241,235,218,0.07)';
+}
+const hexA = (h, a) => { const m = /^#?([0-9a-f]{6})$/i.exec(h); if (!m) return `rgba(76,195,138,${a})`; const n = parseInt(m[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
 const MON = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 const DAY = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -59,10 +69,11 @@ export function createChart(wrap, hooks) {
     if (!W) return;
     ctx.clearRect(0, 0, W, H);
     if (!pts.length) return;
+    themeColors();
     [yLo, yHi] = bounds();
     const up = pts[pts.length - 1].v >= pts[0].v, col = up ? C.up : C.down;
     // ızgara
-    ctx.font = '600 11px "Barlow Condensed", sans-serif'; ctx.textBaseline = 'middle';
+    ctx.font = `500 11px ${C.font}`; ctx.textBaseline = 'middle';
     for (let k = 0; k <= 3; k++) {
       const v = yLo + (yHi - yLo) * (0.1 + k * 0.8 / 3), y = Y(v);
       ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r + 6, y); ctx.stroke();
@@ -84,7 +95,7 @@ export function createChart(wrap, hooks) {
     ctx.beginPath();
     for (let i = 0; i <= cut; i++) (i ? ctx.lineTo : ctx.moveTo).call(ctx, X(i), yy[i]);
     const g = ctx.createLinearGradient(0, PAD.t, 0, H - PAD.b);
-    g.addColorStop(0, up ? 'rgba(76,195,138,0.28)' : 'rgba(238,106,82,0.26)');
+    g.addColorStop(0, hexA(col, 0.26));
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.save();
     ctx.lineTo(X(cut), H - PAD.b); ctx.lineTo(X(0), H - PAD.b); ctx.closePath();
@@ -99,7 +110,7 @@ export function createChart(wrap, hooks) {
       // en yüksek / en düşük
       let hi = 0, lo = 0;
       pts.forEach((p, i) => { if (p.v > pts[hi].v) hi = i; if (p.v < pts[lo].v) lo = i; });
-      ctx.font = '600 11px "Barlow Condensed", sans-serif';
+      ctx.font = `500 11px ${C.font}`;
       for (const [i, top] of [[hi, true], [lo, false]]) {
         const x = X(i), y = ys[i], tx = Math.min(W - PAD.r - 30, Math.max(PAD.l + 30, x));
         ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill();
@@ -123,14 +134,14 @@ export function createChart(wrap, hooks) {
         if (a.type === 'ref') {
           ctx.strokeStyle = 'rgba(241,235,218,0.4)'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
           ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r + 4, y); ctx.stroke(); ctx.setLineDash([]);
-          ctx.font = '600 12px "Barlow Condensed", sans-serif'; ctx.fillStyle = 'rgba(241,235,218,0.7)'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+          ctx.font = `600 12px ${C.font}`; ctx.fillStyle = 'rgba(241,235,218,0.7)'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
           ctx.fillText(a.label || '', PAD.l + 4, y - 3); ctx.textBaseline = 'alphabetic';
           continue;
         }
         ctx.strokeStyle = a.active ? C.brass : 'rgba(211,174,91,0.35)'; ctx.lineWidth = dragA && dragA.a === a ? 2 : 1.2;
         ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r + 4, y); ctx.stroke(); ctx.setLineDash([]);
         const label = `${a.type === 'up' ? '▲' : a.type === 'near' ? '◆' : '▼'} ${fmt(a.value)}`;
-        ctx.font = '700 12px "Barlow Condensed", sans-serif';
+        ctx.font = `600 12px ${C.font}`;
         const tw = ctx.measureText(label).width + 12;
         ctx.fillStyle = a.active ? C.brass : '#5a4d2e';
         roundRect(W - tw - 2, y - 10, tw, 20, 6); ctx.fill();
