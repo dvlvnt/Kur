@@ -13,7 +13,7 @@ import { createChart, timeLabel } from './chart.js';
 import { CURRENCIES, RANGES, quotes, series, setKey, hasKey, testKey, budget, DAILY, isCross } from './data.js';
 import { setupDebts, remaining as debtLeft } from './debt.js';
 import { setupHold } from './hold.js';
-import { NATIVE, tick, statusBar, statusBarColor, askPermission, notify, onNotificationTap, syncRunner, pullRunner } from './native.js';
+import { NATIVE, tick, statusBar, statusBarColor, onBackButton, askPermission, notify, onNotificationTap, syncRunner, pullRunner } from './native.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (id) => document.getElementById(id);
@@ -927,6 +927,19 @@ $('bAdd2').onclick = () => $('bAdd').click();
 
 /* ---------- birikimler ---------- */
 const hold = setupHold({ S, save, Q, $, SV, I, openSheet, tick, toast, pickCurrency });
+
+/* ---------- geri tuşu ---------- */
+// true dönerse bir şey kapatıldı demektir; false ise ana ekrandayız ve uygulama kapanır
+function goBack() {
+  const sheets = document.querySelectorAll('.sheetwrap');
+  if (sheets.length) { sheets[sheets.length - 1].querySelector('.x')?.click(); return true; }
+  if (!$('banner').hidden) { $('banner').hidden = true; return true; }
+  if (openPair) { closeDetail(true); return true; }
+  if (debts.isOpen()) { debts.closeDebt(true); return true; }
+  if (hold.isOpen()) { hold.close(true); return true; }
+  return false;
+}
+onBackButton(goBack);
 
 /* ---------- açılış ---------- */
 statusBar();

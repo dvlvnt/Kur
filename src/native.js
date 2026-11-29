@@ -3,6 +3,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { BackgroundRunner } from '@capacitor/background-runner';
+import { App } from '@capacitor/app';
 
 export const NATIVE = Capacitor.isNativePlatform();
 const LABEL = 'com.dvlvnt.kur.check';
@@ -72,4 +73,10 @@ export async function syncRunner(cfg, state, extra = {}) {
 export async function pullRunner() {
   if (!NATIVE) return null;
   try { return await BackgroundRunner.dispatchEvent({ label: LABEL, event: 'pull', details: {} }); } catch { return null; }
+}
+
+// Android geri tuşu: önce pencereleri ve sayfaları kapatır, en son uygulamadan çıkar
+export function onBackButton(handler) {
+  if (!NATIVE) return;
+  App.addListener('backButton', () => { if (!handler()) App.exitApp(); }).catch(() => {});
 }
