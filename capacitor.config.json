@@ -1,0 +1,18 @@
+{
+  "appId": "com.dvlvnt.kur",
+  "appName": "Kur",
+  "webDir": "dist",
+  "backgroundColor": "#0F1012",
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "LocalNotifications": { "smallIcon": "ic_stat_kur", "iconColor": "#D3AE5B" },
+    "BackgroundRunner": {
+      "label": "com.dvlvnt.kur.check",
+      "src": "runners/kur.js",
+      "event": "check",
+      "repeat": true,
+      "interval": 15,
+      "autoStart": true
+    }
+  }
+}
