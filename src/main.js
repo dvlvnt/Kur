@@ -11,7 +11,7 @@ import { animate, stagger } from 'motion';
 import { Flap, fx, fmt, pct, dp } from './flap.js';
 import { createChart, timeLabel } from './chart.js';
 import { CURRENCIES, RANGES, quotes, series, setKey, hasKey, testKey, budget, DAILY, isCross } from './data.js';
-import { setupDebts, remaining as debtLeft, amountTxt } from './debt.js';
+import { setupDebts, remaining as debtLeft, amountTxt, premOf } from './debt.js';
 import { setupHold } from './hold.js';
 import { NATIVE, tick, statusBar, statusBarColor, onBackButton, saveBackup, autoBackup, bioAvailable, bioAuth, onAppState, schedulePlans, askPermission, notify, onNotificationTap, syncRunner, pullRunner } from './native.js';
 
@@ -768,7 +768,7 @@ function debtQuotes() {
   const ids = [];
   if (!g) return ids;
   for (const d of S.debts || []) {
-    const has = debtLeft(d);
+    const has = debtLeft(d) * premOf(d);
     Q[`debt:${d.id}`] = { v: has * g.v, prev: g.prev ? has * g.prev : null, at: g.at };
     ids.push(`debt:${d.id}`);
   }
@@ -838,7 +838,7 @@ function syncAll() {
       pairs[id] = { b: p.b, q: p.q, cross: isCross(p) };
     };
     S.alarms.forEach((a) => {
-      if (a.pair.startsWith('debt:')) { const t = target(a.pair); if (t.debt) pairs[a.pair] = { debt: true, has: debtLeft(t.debt), name: t.label }; }
+      if (a.pair.startsWith('debt:')) { const t = target(a.pair); if (t.debt) pairs[a.pair] = { debt: true, has: debtLeft(t.debt) * premOf(t.debt), name: t.label }; }
       else add(a.pair);
     });
     const top = S.pairs.slice(0, 6).map((p) => p.id), sp = S.pairs.slice(0, 4).map((p) => p.id);
@@ -854,7 +854,7 @@ function syncAll() {
     const cfg = {
       key: S.key, pairs, alarms: S.alarms, used: b.n, usedDay: b.day, tzOff: new Date().getTimezoneOffset(),
       widget: top, summary: { ...S.summary, pairs: sp },
-      debts: (S.debts || []).map((d) => ({ has: debtLeft(d) })).filter((d) => d.has > 0.005),
+      debts: (S.debts || []).map((d) => ({ has: debtLeft(d) * premOf(d), raw: debtLeft(d) })).filter((d) => d.raw > 0.005),
       mini, peaks,
       weekly: { on: !!S.weekly.on, pairs: sp, hold: { base: (S.hold && S.hold.base) || 'TRY', amts } },
     };
@@ -887,10 +887,10 @@ function pushWidget() {
   widgetData = { at: hm(new Date()), rows: rowsW };
   const mp = S.pairs.find((p) => p.id === miniId()), mq = mp && Q[mp.id];
   if (mq) { const c = changeOf(mq); widgetData.mini = { n: pname(mp).toLocaleUpperCase('tr'), v: fmt(mq.v), c: c == null ? '' : pct(c), d: c == null ? 0 : c > 0.05 ? 1 : c < -0.05 ? -1 : 0 }; }
-  const has = (S.debts || []).reduce((t, d) => t + debtLeft(d), 0), g = Q['XAUG/TRY'];
+  const has = (S.debts || []).reduce((t, d) => t + debtLeft(d), 0), hasP = (S.debts || []).reduce((t, d) => t + debtLeft(d) * premOf(d), 0), g = Q['XAUG/TRY'];
   if (has > 0.005 && g) {
     const c = changeOf(g);
-    widgetData.debt = { v: `${fmt(has * g.v, 0)} TL`, s: `${has.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} gr has altın`, c: c == null ? '' : pct(c), d: c == null ? 0 : c > 0.05 ? -1 : c < -0.05 ? 1 : 0 };
+    widgetData.debt = { v: `${fmt(hasP * g.v, 0)} TL`, s: `${has.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} gr has altın · kuyumcu fiyatı`, c: c == null ? '' : pct(c), d: c == null ? 0 : c > 0.05 ? -1 : c < -0.05 ? 1 : 0 };
   }
   syncAll();
 }

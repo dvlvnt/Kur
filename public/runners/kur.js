@@ -162,9 +162,9 @@ function weekly(cfg, prices, hasDebt) {
   var wk = cfg.weekly || {}, prev = kvGet('kur.wsnap', null), snap = { pairs: {} }, lines = [];
   var gp = prices['XAUG/TRY'];
   if (hasDebt > 0.005 && gp) {
-    snap.debt = hasDebt * gp.v;
+    snap.debt = hasDebt * gp.v; snap.pm = 1;
     var t = 'Altın borcun ' + fmt(snap.debt, 0) + ' TL';
-    if (prev && prev.debt) { var dd = snap.debt - prev.debt; t += ', geçen haftaya göre ' + (dd >= 0 ? '+' : '-') + fmt(Math.abs(dd), 0) + ' TL'; }
+    if (prev && prev.debt && prev.pm) { var dd = snap.debt - prev.debt; t += ', geçen haftaya göre ' + (dd >= 0 ? '+' : '-') + fmt(Math.abs(dd), 0) + ' TL'; }
     lines.push(t);
   }
   var h = wk.hold || {}, base = h.base || 'TRY', val = 0, ok = false;
@@ -219,7 +219,7 @@ async function work(cfg) {
   if (cfg.mini && cfg.pairs[cfg.mini]) need[cfg.mini] = cfg.pairs[cfg.mini];
   var peaks = cfg.peaks || {};
   for (var pk in peaks) if (cfg.pairs[pk]) need[pk] = cfg.pairs[pk];
-  var hasDebt = 0; (cfg.debts || []).forEach(function (d) { hasDebt += d.has; });
+  var hasDebt = 0, rawDebt = 0; (cfg.debts || []).forEach(function (d) { hasDebt += d.has; rawDebt += (d.raw != null ? d.raw : d.has); });
   if (hasDebt > 0.005) need['XAUG/TRY'] = { b: 'XAUG', q: 'TRY' };
 
   // haftalık rapor: pazar 18:00'den sonra, haftada bir
@@ -265,7 +265,7 @@ async function work(cfg) {
       var gp = prices['XAUG/TRY'];
       if (gp && hasDebt > 0.005) {
         var gc = gp.prev ? (gp.v - gp.prev) / gp.prev * 100 : null;
-        wd.debt = { v: fmt(hasDebt * gp.v, 0) + ' TL', s: hasDebt.toFixed(2).replace('.', ',') + ' gr has altın', c: gc == null ? '' : pct(gc), d: gc == null ? 0 : gc > 0.05 ? -1 : gc < -0.05 ? 1 : 0 };
+        wd.debt = { v: fmt(hasDebt * gp.v, 0) + ' TL', s: rawDebt.toFixed(2).replace('.', ',') + ' gr has altın · kuyumcu fiyatı', c: gc == null ? '' : pct(gc), d: gc == null ? 0 : gc > 0.05 ? -1 : gc < -0.05 ? 1 : 0 };
       }
       kvSet('kur.widget', wd);
     }

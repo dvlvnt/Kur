@@ -36,6 +36,10 @@ export function amountTxt(qty, unit, karat) {
   return unit === 'g' ? `${n2(qty)} gr ${karat} ayar` : `${n2(qty, qty % 1 ? 2 : 0)} ${u.short}`;
 }
 // kalan has gram
+// kuyumcu farkı (işçilik, alış-satış): borç bu kadar fazlasıyla değerlenir. Varsayılan %5.
+export const PREM_DEF = 5;
+export const premPct = (d) => (d && d.prem != null ? d.prem : PREM_DEF);
+export const premOf = (d) => 1 + premPct(d) / 100;
 export function remaining(d) {
   let has = hasGrams(d.qty, d.unit, d.karat);
   for (const p of d.payments || []) has -= p.has;
@@ -76,7 +80,7 @@ export function setupDebts(ctx) {
     box.innerHTML = `<div class="dhead"><h3>Altın borçların</h3></div>${S.debts.map((d) => `
       <button class="dcard ${remaining(d) < 0.005 ? 'paid' : ''}" data-id="${d.id}">
         <div class="dl"><b>${esc(d.who || 'Altın borcu')}</b><small>${esc(amountTxt(d.qty, d.unit, d.karat))} · ${esc(dateTxt(d.date))}</small></div>
-        <div class="dr"><span class="dval"></span><small class="ddiff"></small></div>
+        <div class="dr"><span class="dval"></span><small class="dhas"></small><small class="ddiff"></small></div>
         ${remaining(d) < 0.005 ? '<span class="stamp">ÖDENDİ</span>' : ''}
       </button>`).join('')}`;
     box.querySelectorAll('.dcard').forEach((el) => {
@@ -94,9 +98,10 @@ export function setupDebts(ctx) {
       if (!d || !el._flap) return;
       const rem = remaining(d);
       if (!g) { el._flap.set('-', { instant }); return; }
-      const now = rem * g;
+      const now = rem * g * premOf(d);
       el._flap.set(rem < 0.005 ? '0' : n2(now, 0), { instant });
-      const full = hasGrams(d.qty, d.unit, d.karat) * g, diff = full - d.recv;
+      el.querySelector('.dhas').textContent = rem < 0.005 ? '' : `Saf altınla ${tl(rem * g)}`;
+      const full = hasGrams(d.qty, d.unit, d.karat) * g * premOf(d), diff = full - d.recv;
       const df = el.querySelector('.ddiff');
       df.textContent = rem < 0.005 ? 'Borç kapandı' : `${diff >= 0 ? '+' : '−'}${tl(Math.abs(diff))} aldığına göre`;
       df.className = `ddiff ${rem < 0.005 ? '' : diff > 0 ? 'down' : 'up'}`;
@@ -115,6 +120,7 @@ export function setupDebts(ctx) {
         <div class="fin"><input id="dQty" inputmode="decimal" placeholder="31,25" value="${d.qty === '' ? '' : String(d.qty).replace('.', ',')}"/><span class="unit" id="dQtyU">gr</span></div>
         <div class="seg4" id="dKarat">${[24, 22, 18, 14].map((k) => `<button data-k="${k}">${k} ayar</button>`).join('')}</div>
         <label>Sana gönderilen para<div class="fin"><input id="dRecv" inputmode="decimal" placeholder="200.000" value="${d.recv === '' ? '' : n2(d.recv, 0)}"/><span class="unit">TL</span></div></label>
+        <label>Kuyumcu farkı (işçilik dahil satış fiyatı, saf altına göre)<div class="fin"><input id="dPrem" inputmode="decimal" placeholder="${PREM_DEF}" value="${String(premPct(d)).replace('.', ',')}"/><span class="unit">%</span></div></label>
         <label>Not<div class="fin"><input id="dNote" maxlength="80" placeholder="İsteğe bağlı" value="${esc(d.note)}"/></div></label>
       </div>
       <div class="sres" id="dPrev"></div>
@@ -141,8 +147,10 @@ export function setupDebts(ctx) {
         }
         if (gNow == null) gNow = await goldPrice();
         if (gNow) {
-          h += `<div class="big"><span>Bugünkü karşılığı</span><b>${tl(has * gNow)}</b></div>`;
-          if (recv > 0) { const df = has * gNow - recv; h += `<div><span>Fark</span><b class="${df > 0 ? 'down' : 'up'}">${df >= 0 ? '+' : '−'}${tl(Math.abs(df))} (%${n2(Math.abs(df) / recv * 100)})</b></div>`; }
+          const pm = 1 + (q('#dPrem').value.trim() === '' ? PREM_DEF : Math.max(0, num(q('#dPrem').value) || 0)) / 100;
+          h += `<div class="big"><span>Bugünkü karşılığı (kuyumcu fiyatıyla)</span><b>${tl(has * gNow * pm)}</b></div>`;
+          h += `<div><span>Saf altın fiyatıyla</span><b>${tl(has * gNow)}</b></div>`;
+          if (recv > 0) { const df = has * gNow * pm - recv; h += `<div><span>Fark</span><b class="${df > 0 ? 'down' : 'up'}">${df >= 0 ? '+' : '−'}${tl(Math.abs(df))} (%${n2(Math.abs(df) / recv * 100)})</b></div>`; }
         }
         q('#dPrev').innerHTML = h;
       };
@@ -150,11 +158,12 @@ export function setupDebts(ctx) {
       q('#dKarat').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; d.karat = +b.dataset.k; tick(false); paint(); };
       q('#dQty').addEventListener('input', preview);
       q('#dRecv').addEventListener('input', preview);
+      q('#dPrem').addEventListener('input', preview);
       q('#dSave').onclick = () => {
         const qty = num(q('#dQty').value), recv = num(q('#dRecv').value);
         if (!(qty > 0)) { toast('Altın miktarını yaz'); return; }
         if (!(recv > 0)) { toast('Sana gönderilen tutarı yaz'); return; }
-        Object.assign(d, { who: q('#dWho').value.trim(), date: q('#dDate').value || today(), qty, recv, note: q('#dNote').value.trim() });
+        Object.assign(d, { who: q('#dWho').value.trim(), date: q('#dDate').value || today(), qty, recv, note: q('#dNote').value.trim(), prem: q('#dPrem').value.trim() === '' ? PREM_DEF : Math.min(30, Math.max(0, num(q('#dPrem').value) || 0)) });
         S.debts = ex ? S.debts.map((x) => (x.id === d.id ? d : x)) : [d, ...S.debts];
         save(); syncAll(); tick(true); close();
         renderCards();
@@ -191,7 +200,7 @@ export function setupDebts(ctx) {
         </div>
         <div id="pTl">
           <div class="fin"><input id="pAmt" inputmode="decimal" placeholder="50.000"/><span class="unit">TL</span></div>
-          <label>O gün 24 ayar gram fiyatı<div class="fin"><input id="pPrice" inputmode="decimal" placeholder="Yükleniyor"/><span class="unit">TL</span></div></label>
+          <label>O gün 24 ayar gram fiyatı (saf altın, kuyumcu farkı %${n2(premPct(d))} ayrıca eklenir)<div class="fin"><input id="pPrice" inputmode="decimal" placeholder="Yükleniyor"/><span class="unit">TL</span></div></label>
         </div>
       </div>
       <div class="sres" id="pPrev"></div>
@@ -215,7 +224,7 @@ export function setupDebts(ctx) {
       const hasOf = () => {
         if (p.kind === 'gold') { const v = num(q('#pQty').value); return v > 0 ? hasGrams(v, p.unit, p.karat) : 0; }
         const a = num(q('#pAmt').value), pr = num(q('#pPrice').value) || p.price;
-        return a > 0 && pr > 0 ? a / pr : 0;
+        return a > 0 && pr > 0 ? a / (pr * premOf(d)) : 0;
       };
       const prev = () => {
         const h = hasOf(), rem = remaining(d);
@@ -279,7 +288,8 @@ export function setupDebts(ctx) {
         <button class="ib" id="gEdit" aria-label="Düzenle">${SV('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>')}</button>
       </header>
       <div class="dprice gold"><span id="gBig"></span>${paid ? '<span class="stamp big" id="gStamp">ÖDENDİ</span>' : ''}</div>
-      <p class="dchg" id="gSub">${paid ? 'Borç kapandı' : `Bugün ödemen gereken yaklaşık tutar · kalan ${n2(rem, 3)} gr saf altın`}</p>
+      <p class="dchg" id="gSub">${paid ? 'Borç kapandı' : `Kuyumcu fiyatıyla bugün ödemen gereken yaklaşık tutar · kalan ${n2(rem, 3)} gr saf altın`}</p>
+      ${paid ? '' : '<div class="dtwo" id="gTwo"></div>'}
       <div class="chartwrap short" id="gChart"><div class="cload" id="gLoad">Grafik yükleniyor</div></div>
       <p class="cnote" id="gNote"></p>
       <div class="dinfo" id="gInfo"></div>
@@ -297,7 +307,7 @@ export function setupDebts(ctx) {
           <div class="srow" data-id="${p.id}"><div><b>${p.kind === 'gold' ? esc(amountTxt(p.qty, p.unit, p.karat)) : esc(tl(p.tl))}</b><small>${esc(dateTxt(p.date))}${p.kind === 'tl' ? ` · gram ${esc(tl(p.price))}` : ''}</small></div><span>−${n2(p.has, 3)} gr</span><button class="ib sm pdel" aria-label="Sil">${SV(I.trash, 16)}</button></div>`).join('') : '<p class="empty">Henüz ödeme yok.</p>'}</div>
       </section>
       ${d.note ? `<p class="fine pad">${esc(d.note)}</p>` : ''}
-      <p class="fine pad">Hesap, piyasadaki has altın fiyatıyla yapılır. Kuyumcunun alış-satış ve işçilik farkı nedeniyle gerçek tutar biraz farklı olabilir.</p>`;
+      <p class="fine pad">Büyük rakam saf altın fiyatına kuyumcu farkı (%${n2(premPct(d))}) eklenerek hesaplanır. Alarmlar, grafik ve widget da bu rakamla çalışır. Kuyumcunun bugünkü 22 ayar satış fiyatına göre farkı “Değiştir”den ayarlayabilirsin.</p>`;
     $('gBack').onclick = () => closeDebt();
     $('gEdit').onclick = () => { tick(false); editor(d); };
     const pay = $('gPay'); if (pay) pay.onclick = () => { tick(false); payment(d); };
@@ -314,18 +324,22 @@ export function setupDebts(ctx) {
     big = new Flap($('gBig'), 10);
     const g = await goldPrice();
     if (open !== d) return;
-    if (g) { const v = paid ? '0' : n2(rem * g, 0); first ? big.reveal(v) : big.set(v, { instant: true }); }
+    if (g) { const v = paid ? '0' : n2(rem * g * premOf(d), 0); first ? big.reveal(v) : big.set(v, { instant: true }); }
+    if ($('gTwo') && g) $('gTwo').innerHTML = `<div><span>Kuyumcu fiyatıyla</span><b>${tl(rem * g * premOf(d))}</b><small>işçilik dahil, +%${n2(premPct(d))}</small></div><div><span>Saf altın fiyatıyla</span><b>${tl(rem * g)}</b><small>has altın × ${d.unit === 'g' ? d.karat : 22} ayar</small></div>`;
     else big.set('-', { instant: true });
     paintPlan(d, g);
-    // bilgi satırları
+    // bilgi satırları (gPrem aşağıda bağlanır)
     const has0 = hasGrams(d.qty, d.unit, d.karat), grams = d.unit === 'g' ? d.qty : d.qty * UNITS[d.unit].g, k = d.unit === 'g' ? d.karat : 22;
-    const full = g ? has0 * g : null, diff = full != null ? full - d.recv : null;
+    const pm = premOf(d), full = g ? has0 * g * pm : null, diff = full != null ? full - d.recv : null;
     $('gInfo').innerHTML = `
       <div><span>Sana gönderilen</span><b>${tl(d.recv)}</b></div>
       <div><span>O gün gram (${k} ayar)</span><b>${tl(d.recv / grams)}</b></div>
-      <div><span>Bugün gram (${k} ayar)</span><b>${g ? tl(g * KARAT[k]) : '-'}</b></div>
+      <div><span>Bugün gram (${k} ayar, saf)</span><b>${g ? tl(g * KARAT[k]) : '-'}</b></div>
+      <div><span>Bugün gram (${k} ayar, kuyumcu)</span><b>${g ? tl(g * KARAT[k] * pm) : '-'}</b></div>
       <div><span>Altının bugünkü değeri</span><b>${full != null ? tl(full) : '-'}</b></div>
+      <div><span>Kuyumcu farkı</span><b>%${n2(premPct(d))} <button class="link sm" id="gPrem">Değiştir</button></b></div>
       ${diff != null ? `<div class="wide ${diff > 0 ? 'down' : 'up'}"><span>${diff > 0 ? 'Aldığından fazla' : 'Aldığından az'}</span><b>${tl(Math.abs(diff))} <small>%${n2(Math.abs(diff) / d.recv * 100)}</small></b></div>` : ''}`;
+    const gp = $('gPrem'); if (gp) gp.onclick = () => { tick(false); premEditor(d, g, k); };
     // grafik: borcun TL karşılığı, alındığı günden bugüne
     const days = (Date.now() - Date.parse(d.date)) / 864e5;
     const rid = days <= 30 ? '1A' : days <= 90 ? '3A' : days <= 365 ? '1Y' : '5Y';
@@ -340,9 +354,9 @@ export function setupDebts(ctx) {
       const pays = (d.payments || []).map((p) => ({ t: Date.parse(p.date), has: p.has }));
       const out = pts.filter((p) => p.t >= t0).map((p) => {
         let h = has0; for (const x of pays) if (x.t <= p.t) h -= x.has;
-        return { t: p.t, v: Math.max(0, h) * p.v };
+        return { t: p.t, v: Math.max(0, h) * p.v * premOf(d) };
       });
-      if (g && out.length) out.push({ t: Date.now(), v: rem * g });
+      if (g && out.length) out.push({ t: Date.now(), v: rem * g * premOf(d) });
       if (out.length < 2) { $('gLoad').textContent = 'Grafik için yeterli veri yok'; return; }
       $('gLoad').hidden = true;
       $('gNote').textContent = note || '';
@@ -352,6 +366,37 @@ export function setupDebts(ctx) {
     } catch { $('gLoad').textContent = 'Grafik alınamadı'; }
     if (first && paid) stampAnim();
   }
+  /* ---------- kuyumcu farkı ---------- */
+  function premEditor(d, g, k) {
+    const base = g ? g * KARAT[k] : null;
+    openSheet('Kuyumcu farkı', `
+      <p class="lead">Kuyumcunun ${k} ayar gram satış fiyatını yazarsan farkı ben hesaplarım. Ya da yüzdeyi doğrudan yaz.</p>
+      <div class="form">
+        <label>Kuyumcunun bugünkü ${k} ayar gram satış fiyatı<div class="fin"><input id="kPrice" inputmode="decimal" placeholder="${base ? n2(base * premOf(d), 2) : ''}"/><span class="unit">TL</span></div></label>
+        <label>Kuyumcu farkı<div class="fin"><input id="kPct" inputmode="decimal" value="${String(premPct(d)).replace('.', ',')}"/><span class="unit">%</span></div></label>
+      </div>
+      <div class="sres" id="kPrev"></div>
+      <button class="btn primary wide" id="kSave">Kaydet</button>`, (sh, close) => {
+      const q = (x) => sh.querySelector(x);
+      const prev = () => {
+        const pct = Math.max(0, num(q('#kPct').value) || 0);
+        q('#kPrev').innerHTML = base ? `<div class="big"><span>Borç kuyumcu fiyatıyla</span><b>${tl(remaining(d) * g * (1 + pct / 100))}</b></div><div><span>${k} ayar gram (saf)</span><b>${tl(base)}</b></div>` : '';
+      };
+      q('#kPrice').addEventListener('input', () => {
+        const pr = num(q('#kPrice').value);
+        if (base && pr > 0) q('#kPct').value = n2(Math.max(0, (pr / base - 1) * 100));
+        prev();
+      });
+      q('#kPct').addEventListener('input', prev);
+      q('#kSave').onclick = () => {
+        d.prem = Math.min(30, Math.max(0, num(q('#kPct').value) || 0));
+        save(); syncAll(); tick(true); close(); renderCards(); renderDebt();
+        toast(`Kuyumcu farkı %${n2(d.prem)} olarak kaydedildi`);
+      };
+      prev();
+    });
+  }
+
   /* ---------- ödeme planı ---------- */
   // ödeme günü: bu ay geçtiyse gelecek ay başlar
   function schedule(d, plan) {
