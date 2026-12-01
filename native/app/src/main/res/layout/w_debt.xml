@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/w_bg" android:padding="14dp" android:gravity="center_vertical">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Kalan borç" android:textColor="#F7A600" android:textSize="13sp" android:textStyle="bold" />
+    <TextView android:id="@+id/total" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="#D1D4DC" android:textSize="24sp" android:textStyle="bold" android:fontFeatureSettings="tnum" android:maxLines="1" />
+    <TextView android:id="@+id/sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="#787B86" android:textSize="12sp" android:maxLines="2" />
+</LinearLayout>

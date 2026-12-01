@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,6 +63,33 @@ fun SettingsScreen(vm: Vm) {
     Column(Modifier.fillMaxSize().background(K.bg).verticalScroll(rememberScrollState())) {
         TabHeader("Menü")
 
+        SectionHead("Araçlar")
+        listOf(
+            Triple("hold", "Birikim", "Elindeki para ve altının değeri, kâr/zarar"),
+            Triple("salary", "Maaşım", "Maaşının bugünkü TL karşılığı"),
+            Triple("sends", "Gönderimler", "Gönderdiğin paralar ve kur kaybı"),
+            Triple("cmp", "Karşılaştır", "Kurları aynı grafikte yüzde olarak gör"),
+            Triple("jew", "Kuyumcu fiyatları", "Kuyumcunun fiyatı ve fark kaydı"),
+        ).forEach { (id, t, sub) ->
+            Row(Modifier.fillMaxWidth().clickable { tick(false); vm.go(Scr.Tool(id)) }.padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(K.elev), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.Icon(when (id) {
+                        "hold" -> androidx.compose.material.icons.Icons.Rounded.AccountBalance
+                        "salary" -> androidx.compose.material.icons.Icons.Rounded.Payments
+                        "sends" -> androidx.compose.material.icons.Icons.Rounded.Send
+                        "cmp" -> androidx.compose.material.icons.Icons.Rounded.StackedLineChart
+                        else -> androidx.compose.material.icons.Icons.Rounded.Diamond
+                    }, null, tint = K.accent)
+                }
+                Spacer(Modifier.size(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t, style = T.bodyB, color = K.text)
+                    Text(sub, style = T.small, color = K.sub)
+                }
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = K.sub)
+            }
+        }
+
         SectionHead("Görünüm")
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ThemeCard(Modifier.weight(1f), "TradingView", "Lacivert, mavi", TvColors, s.theme == "tv") { tick(false); vm.update { it.copy(theme = "tv") } }
@@ -102,6 +130,20 @@ fun SettingsScreen(vm: Vm) {
         }
         Text(if (s.key.isBlank()) "Anahtar yokken resmi günlük kurlar 10 dakikada bir yenilenir." else "Uygulama açıkken bu aralıkla yenilenir.", style = T.small, color = K.sub, modifier = Modifier.padding(16.dp, 10.dp))
         SwitchRow("Titreşim", "Dokununca hafif titreşim", s.haptic) { on -> vm.update { it.copy(haptic = on) } }
+
+        SectionHead("Bildirimler")
+        SwitchRow("Sabah özeti", "Her sabah ${"%02d".format(s.summary.h)}:${"%02d".format(s.summary.m)}'de kurlar ve borç toplamı", s.summary.on) { on -> vm.update { it.copy(summary = it.summary.copy(on = on)) }; if (on) vm.askNotif = true }
+        if (s.summary.on) ChipRow(listOf("5:30" to "05:30", "6:30" to "06:30", "7:30" to "07:30", "8:30" to "08:30", "9:30" to "09:30"), "${s.summary.h}:${"%02d".format(s.summary.m)}", Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState())) { v ->
+            val (h, m) = v.split(":").map { it.toInt() }
+            vm.update { it.copy(summary = it.summary.copy(h = h, m = m)) }
+        }
+        SwitchRow("Haftalık rapor", "Pazar akşamı haftanın değişimi", s.weekly.on) { on -> vm.update { it.copy(weekly = it.weekly.copy(on = on)) }; if (on) vm.askNotif = true }
+        SwitchRow("Zirve uyarısı", "Bir kur son 30 günün en yükseğini ya da en düşüğünü görünce", s.peakOn) { on -> vm.update { it.copy(peakOn = on) }; if (on) vm.askNotif = true }
+
+        SectionHead("Widget")
+        Text("Tek kur widget'ında görünecek kur", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        ChipRow(s.pairs.map { it.id to sym(it) }, s.mini.ifEmpty { s.pairs.firstOrNull()?.id ?: "" }, Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState())) { v -> vm.update { it.copy(mini = v) } }
+        Text("Ana ekrana uzun bas → Widget'lar → Kur N. Kur listesi, Tek kur ve Borç toplamı var.", style = T.small, color = K.sub, modifier = Modifier.padding(16.dp, 10.dp))
 
         SectionHead("Yedek")
         Text("Bütün kurlar, alarmlar, borçlar ve ayarlar tek dosyada. Eski Kur uygulamasının yedeği de buradan yüklenir.", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))

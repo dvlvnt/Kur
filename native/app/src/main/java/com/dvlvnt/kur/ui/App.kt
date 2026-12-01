@@ -67,6 +67,7 @@ fun App(vm: Vm) {
                         Scr.Home -> HomeScreen(vm)
                         is Scr.Pair -> PairScreen(vm, scr.id)
                         is Scr.DebtS -> DebtScreen(vm, scr.id)
+                        is Scr.Tool -> ToolScreen(vm, scr.id)
                     }
                 }
                 Banner(vm)

@@ -49,6 +49,8 @@ import com.dvlvnt.kur.data.ratePair
 import com.dvlvnt.kur.data.amount
 import com.dvlvnt.kur.data.remTxt
 import com.dvlvnt.kur.data.code
+import com.dvlvnt.kur.data.planEnd
+import com.dvlvnt.kur.data.planTxt
 import com.dvlvnt.kur.data.tl
 import kotlinx.coroutines.delay
 
@@ -126,6 +128,17 @@ fun DebtScreen(vm: Vm, id: String) {
             d.recv?.let { InfoRow("Borç alınırken", tl(it)) }
         }
         if (!paid) AlarmSection(vm, "debt:$id")
+        if (!paid) {
+            SectionHead("Ödeme planı", if (d.plan == null) "Plan yap" else "Düzenle") { vm.sheet = Sheet.PlanS(id) }
+            val end = d.planEnd()
+            if (d.plan == null || end == null) Text("Her ay ne kadar ödeyeceğini gir, bitiş tarihini hesaplayayım ve o gün hatırlatayım.", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))
+            else Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).padding(vertical = 6.dp)) {
+                InfoRow("Her ayın ${d.plan.day}'inde", d.planTxt() ?: "")
+                InfoRow("Kalan taksit", "${end.first} ay")
+                InfoRow("Tahmini bitiş", dateTxt(end.second.toString()))
+                if (d.plan.remind) InfoRow("Hatırlatma", "Açık, saat 10:00")
+            }
+        }
         SectionHead("Ödemeler", if (paid) null else "Ödeme ekle") { tick(false); vm.sheet = Sheet.Pay(id) }
         if (d.payments.isEmpty()) Text("Henüz ödeme yok.", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))
         d.payments.reversed().forEach { p ->

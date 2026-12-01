@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="w_list">Kur listesi</string>
+    <string name="w_mini">Tek kur</string>
+    <string name="w_debt">Borç toplamı</string>
+</resources>

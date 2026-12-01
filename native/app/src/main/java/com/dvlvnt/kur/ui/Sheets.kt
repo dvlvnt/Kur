@@ -89,19 +89,26 @@ fun SheetHost(vm: Vm) {
                 is Sheet.DebtEdit -> DebtSheet(vm, sh.id)
                 is Sheet.Pay -> PaySheet(vm, sh.debtId)
                 is Sheet.Prem -> PremSheet(vm, sh.debtId)
+                is Sheet.LotS -> LotSheet(vm, sh.id)
+                is Sheet.SendS -> SendSheet(vm, sh.id)
+                Sheet.Sal -> SalarySheet(vm)
+                Sheet.Jew -> JewSheet(vm)
+                is Sheet.PlanS -> PlanSheet(vm, sh.debtId)
+                is Sheet.Note -> NoteSheet(vm, sh.pair)
+                Sheet.Fee -> FeeSheet(vm)
             }
         }
     }
 }
 
 @Composable
-private fun Title(t: String, sub: String? = null) {
+fun Title(t: String, sub: String? = null) {
     Text(t, style = T.h2, color = K.text, modifier = Modifier.padding(top = 4.dp, bottom = if (sub == null) 16.dp else 4.dp))
     if (sub != null) Text(sub, style = T.small, color = K.sub, modifier = Modifier.padding(bottom = 16.dp))
 }
 
 @Composable
-private fun ResBox(rows: List<Pair<String, String>>, big: Pair<String, String>? = null) {
+fun ResBox(rows: List<Pair<String, String>>, big: Pair<String, String>? = null) {
     if (rows.isEmpty() && big == null) return
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).clip(RoundedCornerShape(8.dp)).background(K.elev).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { (a, b) -> Row { Text(a, style = T.small, color = K.sub, modifier = Modifier.weight(1f)); Text(b, style = T.smallB, color = K.text) } }
@@ -110,14 +117,14 @@ private fun ResBox(rows: List<Pair<String, String>>, big: Pair<String, String>? 
 }
 
 @Composable
-private fun Seg(items: List<Pair<String, String>>, sel: String, onPick: (String) -> Unit) {
+fun Seg(items: List<Pair<String, String>>, sel: String, onPick: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { (id, l) -> Chip(l, id == sel) { onPick(id) } }
     }
 }
 
 @Composable
-private fun DateField(value: String, onPick: (String) -> Unit) {
+fun DateField(value: String, onPick: (String) -> Unit) {
     val ctx = LocalContext.current
     val d = runCatching { LocalDate.parse(value) }.getOrDefault(LocalDate.now())
     Row(
@@ -176,7 +183,7 @@ private fun ColumnScope.AddPairSheet(vm: Vm) {
 }
 
 @Composable
-private fun CurList(sel: String, onPick: (String) -> Unit) {
+fun CurList(sel: String, onPick: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
         CURRENCIES.forEach { (c, name) ->
             Row(
@@ -266,7 +273,7 @@ private fun ColumnScope.AlarmSheet(vm: Vm, targetId: String, alarmId: String?) {
 }
 
 @Composable
-private fun SwitchRowCompact(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
+fun SwitchRowCompact(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Box(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.elev)) { SwitchRow(title, sub, on, onChange) }
 }
 
@@ -388,7 +395,7 @@ private fun ColumnScope.DebtSheet(vm: Vm, id: String?) {
     }
 }
 
-private fun CurPairOf(b: String, q: String) = com.dvlvnt.kur.data.CurPair("$b/$q", b, q)
+fun CurPairOf(b: String, q: String) = com.dvlvnt.kur.data.CurPair("$b/$q", b, q)
 
 /* ---------- ödeme ---------- */
 @Composable

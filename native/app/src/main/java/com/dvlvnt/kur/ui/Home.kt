@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import kotlin.math.max
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -185,7 +187,8 @@ private fun WatchRow(vm: Vm, p: CurPair) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(sym(p), style = T.bodyB, color = K.text, maxLines = 1)
-                Text("${curName(p.b)} / ${curName(p.q)}", style = T.small, color = K.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val note = vm.s.notes[p.id]
+                Text(note ?: "${curName(p.b)} / ${curName(p.q)}", style = T.small, color = if (note != null) K.gold else K.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Box(Modifier.width(100.dp), contentAlignment = Alignment.CenterEnd) { RollNumber(q?.v, T.num) }
             Box(Modifier.width(74.dp), contentAlignment = Alignment.CenterEnd) {
@@ -209,6 +212,7 @@ private fun ConvTab(vm: Vm) {
     val rate = if (c.b == c.q) 1.0 else vm.q["${c.b}/${c.q}"]?.v
     val amt = parseNum(txt) ?: 0.0
     val tick = haptic()
+    var more by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         TabHeader("Çevirici", vm.status)
         Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).border(1.dp, K.hi, RoundedCornerShape(8.dp)).padding(16.dp)) {
@@ -235,8 +239,39 @@ private fun ConvTab(vm: Vm) {
                 CurButton(c.q) { vm.sheet = Sheet.Pick("q") }
             }
         }
+        val fee = c.fee
+        if (rate != null && c.b != c.q && amt > 0) {
+            val net = max(0.0, amt * (1 - fee.p / 100) - fee.f) * rate
+            Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).clickable { vm.sheet = Sheet.Fee }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (fee.p > 0 || fee.f > 0) "Masraf sonrası eline geçen" else "Masraf ekle", style = T.smallB, color = K.sub)
+                    if (fee.p > 0 || fee.f > 0) Text("${fmt(net, 2)} ${code(c.q)}", style = T.h3, color = K.text)
+                    Text(if (fee.p > 0 || fee.f > 0) "%${fmt(fee.p, 2)}" + (if (fee.f > 0) " + ${fmt(fee.f, 2)} ${code(c.b)}" else "") + " · kayıp ${fmt(amt * rate - net, 2)} ${code(c.q)}" else "Banka ya da Wise komisyonunu ekleyip net tutarı gör", style = T.small, color = K.sub)
+                }
+                Text(if (fee.p > 0 || fee.f > 0) "Değiştir" else "Ekle", style = T.smallB, color = K.accent)
+            }
+        }
+        SectionHead("Diğer para birimlerinde", "Düzenle") { more = !more }
+        if (more) Box(Modifier.padding(horizontal = 16.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("TRY", "EUR", "USD", "PLN", "GBP", "CHF", "XAUG").filter { it != c.b }.forEach { x ->
+                    Chip(code(x), x in c.more) {
+                        vm.update { st -> st.copy(conv = st.conv.copy(more = if (x in st.conv.more) st.conv.more - x else st.conv.more + x)) }; vm.refresh()
+                    }
+                }
+            }
+        }
+        c.more.filter { it != c.b && it != c.q }.forEach { x ->
+            val r = if (x == c.b) 1.0 else vm.q["${c.b}/$x"]?.v
+            Row(Modifier.fillMaxWidth().padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Flag(x, 26.dp); Spacer(Modifier.width(10.dp))
+                Text(curName(x), style = T.body, color = K.sub, modifier = Modifier.weight(1f))
+                Text(r?.let { fmt(amt * it, 2) + " " + code(x) } ?: "-", style = T.bodyB, color = K.text)
+            }
+        }
+        if (c.more.isEmpty() && !more) Text("Aynı tutarı başka para birimlerinde de görmek için Düzenle'ye dokun.", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))
         if (rate != null && c.b != c.q) {
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 InfoRowPlain("1 ${code(c.b)}", "${fmt(rate)} ${code(c.q)}")
                 InfoRowPlain("1 ${code(c.q)}", "${fmt(1 / rate)} ${code(c.b)}")
             }

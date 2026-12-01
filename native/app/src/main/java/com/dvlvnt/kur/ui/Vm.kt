@@ -18,6 +18,7 @@ import com.dvlvnt.kur.data.Series
 import com.dvlvnt.kur.data.Store
 import com.dvlvnt.kur.data.checkAlarms
 import com.dvlvnt.kur.data.isAsset
+import com.dvlvnt.kur.data.neededPairs
 import com.dvlvnt.kur.data.ratePair
 import com.dvlvnt.kur.work.CheckWorker
 import com.dvlvnt.kur.work.Notify
@@ -32,6 +33,7 @@ sealed interface Scr {
     data object Home : Scr
     data class Pair(val id: String) : Scr
     data class DebtS(val id: String) : Scr
+    data class Tool(val id: String) : Scr // hold | sends | salary | cmp | jew
 }
 
 sealed interface Sheet {
@@ -41,6 +43,13 @@ sealed interface Sheet {
     data class DebtEdit(val id: String?) : Sheet
     data class Pay(val debtId: String) : Sheet
     data class Prem(val debtId: String) : Sheet
+    data class LotS(val id: String?) : Sheet
+    data class SendS(val id: String?) : Sheet
+    data object Sal : Sheet
+    data object Jew : Sheet
+    data class PlanS(val debtId: String) : Sheet
+    data class Note(val pair: String) : Sheet
+    data object Fee : Sheet
 }
 
 class Vm(app: Application) : AndroidViewModel(app) {
@@ -69,7 +78,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     init {
         market.key = s.key
         Notify.channel(app)
-        CheckWorker.schedule(app, s.alarms.any { it.active })
+        CheckWorker.schedule(app, true)
     }
 
     val top: Scr get() = stack.last()
@@ -87,23 +96,13 @@ class Vm(app: Application) : AndroidViewModel(app) {
         val keyChanged = n.key != s.key
         s = n; store.save(n)
         market.key = n.key
-        CheckWorker.schedule(getApplication(), n.alarms.any { it.active })
+        runCatching { com.dvlvnt.kur.work.Widgets.push(getApplication(), n, q) }
+        
         if (keyChanged) refresh()
     }
 
     /* ---------- fiyatlar ---------- */
-    private fun wanted(): List<CurPair> {
-        val m = LinkedHashMap<String, CurPair>()
-        s.pairs.forEach { m[it.id] = it }
-        if (s.debts.any { it.cur == null }) m[GOLD.id] = GOLD
-        s.debts.mapNotNull { it.ratePair() }.forEach { m[it.id] = it }
-        val c = s.conv
-        if (c.b != c.q) m["${c.b}/${c.q}"] = CurPair("${c.b}/${c.q}", c.b, c.q)
-        s.alarms.filter { it.active && !it.pair.startsWith("debt:") }.forEach { a ->
-            if (a.pair !in m) m[a.pair] = CurPair(a.pair, a.pair.substringBefore('/'), a.pair.substringAfter('/'))
-        }
-        return m.values.toList()
-    }
+    private fun wanted(): List<CurPair> = s.neededPairs()
 
     fun refresh() {
         viewModelScope.launch {
@@ -123,6 +122,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             val (n, fired) = checkAlarms(s, q)
             if (fired.isNotEmpty() || n.astate != s.astate) { s = n; store.save(n) }
             fired.forEach { Notify.show(getApplication(), it); banner = it.body }
+            runCatching { com.dvlvnt.kur.work.Widgets.push(getApplication(), s, q) }
         }
     }
 

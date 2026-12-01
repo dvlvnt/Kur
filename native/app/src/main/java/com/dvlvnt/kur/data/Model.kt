@@ -123,7 +123,19 @@ data class AppState(
     val peaks: Map<String, Peak> = emptyMap(),
     val lock: Boolean = false,
     val mini: String = "",
+    val notes: Map<String, String> = emptyMap(),
+    val salary: Salary? = null,
+    val jew: List<JewPrice> = emptyList(),
+    val peakOn: Boolean = true,
+    val cmp: List<String> = emptyList(),
 )
+
+@Serializable
+data class Salary(val amt: Double = 0.0, val cur: String = "EUR", val day: Int = 10)
+
+/** Kuyumcunun söylediği gram satış fiyatı */
+@Serializable
+data class JewPrice(val id: String, val date: String, val karat: Int = 22, val price: Double = 0.0, val shop: String? = null, val pure: Double? = null)
 
 val DEFAULT_PAIRS = listOf("EUR" to "TRY", "EUR" to "PLN", "PLN" to "TRY", "USD" to "TRY", "XAUG" to "TRY")
     .map { (b, q) -> CurPair("$b/$q", b, q) }

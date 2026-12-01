@@ -118,7 +118,8 @@ fun PairScreen(vm: Vm, id: String) {
     var scrub by remember { mutableStateOf<Pt?>(null) }
     val tick = haptic()
     LaunchedEffect(id, range) { loading = true; ser = vm.series(p, range); loading = false }
-    LaunchedEffect(id) { year = vm.series(p, "1Y").pts }
+    var q3 by remember { mutableStateOf<List<Pt>>(emptyList()) }
+    LaunchedEffect(id) { year = vm.series(p, "1Y").pts; q3 = vm.series(p, "3A").pts }
     val lines = alarmLines(vm, id)
 
     Column(Modifier.fillMaxSize().background(K.bg).verticalScroll(rememberScrollState())) {
@@ -151,6 +152,8 @@ fun PairScreen(vm: Vm, id: String) {
         if (ser.note.isNotEmpty() && ser.pts.size >= 2) Text(ser.note, style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))
         ChartControls(range, RANGES.map { it.id }, vm.s.chart, { range = it }) { t -> vm.update { it.copy(chart = t) } }
         Box(Modifier.fillMaxWidth().height(1.dp).background(K.hi))
+        ScoreCard(p, q?.v, q3)
+        NoteCard(vm, id)
         Performance(year, q?.change)
         Stats(ser.pts, range, q)
         AlarmSection(vm, id)
@@ -256,3 +259,39 @@ fun AlarmsScreen(vm: Vm) {
     }
 }
 
+
+/** Bozdurma zamanı puanı: bugünkü değer son 3 ayın neresinde */
+@Composable
+private fun ScoreCard(p: CurPair, v: Double?, pts: List<Pt>) {
+    if (v == null) return
+    val pc = com.dvlvnt.kur.data.percentile(pts, v) ?: return
+    val (label, txt) = com.dvlvnt.kur.data.scoreTxt(pc, p.b)
+    val col = when { pc >= 65 -> K.up; pc >= 35 -> K.gold; else -> K.down }
+    SectionHead("Bozdurma zamanı")
+    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, K.hi, RoundedCornerShape(8.dp)).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = T.h2, color = col, modifier = Modifier.weight(1f))
+            Text("$pc / 100", style = T.bodyB, color = K.sub)
+        }
+        Box(Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(K.down, K.gold, K.up)))) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                Box(Modifier.padding(start = (maxWidth - 12.dp) * (pc / 100f)).size(12.dp, 8.dp).clip(RoundedCornerShape(2.dp)).background(K.text))
+            }
+        }
+        Text(txt, style = T.small, color = K.sub)
+        val lo = pts.minOf { it.v }; val hi = pts.maxOf { it.v }
+        Text("3 ay aralığı: ${fmt(lo)} – ${fmt(hi)}", style = T.small, color = K.sub, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun NoteCard(vm: Vm, id: String) {
+    val n = vm.s.notes[id]
+    if (n == null) {
+        Text("Not ekle", style = T.smallB, color = K.accent, modifier = Modifier.padding(start = 8.dp, top = 12.dp).clip(K.pill).clickable { vm.sheet = Sheet.Note(id) }.padding(8.dp))
+        return
+    }
+    SectionHead("Not", "Düzenle") { vm.sheet = Sheet.Note(id) }
+    Text(n, style = T.body, color = K.text, modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.gold.copy(alpha = 0.1f)).padding(14.dp))
+}

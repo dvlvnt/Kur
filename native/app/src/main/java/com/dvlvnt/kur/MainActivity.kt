@@ -57,9 +57,10 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handle(i: Intent?) {
-        val p = i?.getStringExtra("pair") ?: return
+        val p = i?.getStringExtra("pair")?.takeIf { it.isNotEmpty() } ?: return
         i.removeExtra("pair")
         vm.stack.clear(); vm.stack.add(Scr.Home)
+        if (p.startsWith("tab:")) { vm.tab = p.removePrefix("tab:"); return }
         if (p.startsWith("debt:")) vm.go(Scr.DebtS(p.removePrefix("debt:"))) else vm.go(Scr.Pair(p))
     }
 

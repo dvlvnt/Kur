@@ -85,3 +85,19 @@ fun alarmPairs(s: AppState): List<CurPair> {
     }
     return out.values.toList()
 }
+
+/** Uygulamanın ve widget'ın ihtiyaç duyduğu bütün kurlar */
+fun AppState.neededPairs(): List<CurPair> {
+    val m = LinkedHashMap<String, CurPair>()
+    pairs.forEach { m[it.id] = it }
+    if (debts.any { it.cur == null } || jew.isNotEmpty()) m[GOLD.id] = GOLD
+    debts.mapNotNull { it.ratePair() }.forEach { m[it.id] = it }
+    if (conv.b != conv.q) m["${conv.b}/${conv.q}"] = CurPair("${conv.b}/${conv.q}", conv.b, conv.q)
+    conv.more.filter { it != conv.b }.forEach { c -> m["${conv.b}/$c"] = CurPair("${conv.b}/$c", conv.b, c) }
+    hold.lots.map { it.cur }.distinct().filter { it != hold.base }.forEach { c -> m["$c/${hold.base}"] = CurPair("$c/${hold.base}", c, hold.base) }
+    salary?.takeIf { it.cur != "TRY" }?.let { m["${it.cur}/TRY"] = CurPair("${it.cur}/TRY", it.cur, "TRY") }
+    alarms.filter { it.active && !it.pair.startsWith("debt:") }.forEach { a ->
+        if (a.pair !in m) m[a.pair] = CurPair(a.pair, a.pair.substringBefore('/'), a.pair.substringAfter('/'))
+    }
+    return m.values.toList()
+}

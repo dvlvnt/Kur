@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="5dp" android:paddingBottom="5dp">
+    <TextView android:id="@+id/sym" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:textColor="#D1D4DC" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" />
+    <TextView android:id="@+id/price" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="#D1D4DC" android:textSize="14sp" android:fontFeatureSettings="tnum" android:layout_marginEnd="8dp" />
+    <TextView android:id="@+id/chg" android:layout_width="62dp" android:layout_height="wrap_content" android:gravity="center"
+        android:textColor="#FFFFFF" android:textSize="12sp" android:textStyle="bold" android:paddingTop="3dp" android:paddingBottom="3dp"
+        android:background="@drawable/w_nc" />
+</LinearLayout>
