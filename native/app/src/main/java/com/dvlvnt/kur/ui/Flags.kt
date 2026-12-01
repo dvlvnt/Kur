@@ -84,7 +84,7 @@ private fun DrawScope.drawFlag(c: String) {
         "USD" -> {
             drawRect(Color.White)
             for (i in 0 until 7) drawRect(Color(0xFFB22234), Offset(0f, i * h / 7f * 1f), Size(w, h / 14f))
-            drawRect(Color(0xFF3C3B6E), Size(w * 0.48f, h * 0.5f))
+            drawRect(Color(0xFF3C3B6E), size = Size(w * 0.48f, h * 0.5f))
         }
         "CHF" -> {
             drawRect(Color(0xFFD52B1E))
@@ -100,10 +100,10 @@ private fun DrawScope.drawFlag(c: String) {
         }
         "JPY" -> { drawRect(Color.White); drawCircle(Color(0xFFBC002D), w * 0.28f) }
         "UAH" -> hBands(listOf(Color(0xFF0057B7), Color(0xFFFFD700)))
-        "BGN" -> hBands(Color.White, Color(0xFF00966E), Color(0xFFD62612))
+        "BGN" -> hBands(listOf(Color.White, Color(0xFF00966E), Color(0xFFD62612)))
         "RON" -> vBands(listOf(Color(0xFF002B7F), Color(0xFFFCD116), Color(0xFFCE1126)))
         "CZK" -> {
-            hBands(Color.White, Color(0xFFD7141A))
+            hBands(listOf(Color.White, Color(0xFFD7141A)))
             val p = Path().apply { moveTo(0f, 0f); lineTo(w * 0.5f, cy); lineTo(0f, h); close() }
             drawPath(p, Color(0xFF11457E))
         }
