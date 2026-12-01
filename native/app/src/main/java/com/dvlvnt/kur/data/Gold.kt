@@ -1,0 +1,37 @@
+package com.dvlvnt.kur.data
+
+import kotlin.math.max
+
+// Altın hesapları: ayar saflığı, çeyrek/yarım/tam, kalan borç, kuyumcu farkı
+val KARAT = mapOf(24 to 0.995, 22 to 0.916, 18 to 0.75, 14 to 0.585)
+
+data class GoldUnit(val label: String, val short: String, val g: Double = 1.0, val k: Int = 22)
+
+val UNITS = linkedMapOf(
+    "g" to GoldUnit("Gram", "gr"),
+    "ceyrek" to GoldUnit("Çeyrek", "çeyrek", 1.75, 22),
+    "yarim" to GoldUnit("Yarım", "yarım", 3.5, 22),
+    "tam" to GoldUnit("Tam", "tam", 7.0, 22),
+    "ata" to GoldUnit("Ata", "Ata", 7.216, 22),
+)
+
+const val PREM_DEF = 5.0
+
+/** Saf (has) altın gramı */
+fun hasGrams(qty: Double, unit: String, karat: Int): Double {
+    val u = UNITS[unit] ?: UNITS["g"]!!
+    return if (unit == "g") qty * (KARAT[karat] ?: 0.916) else qty * u.g * (KARAT[u.k] ?: 0.916)
+}
+
+fun amountTxt(qty: Double, unit: String, karat: Int): String {
+    val q = fmt(qty, if (qty % 1.0 == 0.0) 0 else 2)
+    return if (unit == "g") "$q gr $karat ayar" else "$q ${UNITS[unit]?.short ?: unit}"
+}
+
+fun Debt.has0(): Double = hasGrams(qty ?: 0.0, unit, karat)
+fun Debt.remaining(): Double = max(0.0, has0() - payments.sumOf { it.has })
+fun Debt.premPct(): Double = prem ?: PREM_DEF
+fun Debt.premOf(): Double = 1 + premPct() / 100
+fun Debt.grams(): Double = if (unit == "g") (qty ?: 0.0) else (qty ?: 0.0) * (UNITS[unit]?.g ?: 1.0)
+fun Debt.k(): Int = if (unit == "g") karat else 22
+fun Debt.title(): String = who?.takeIf { it.isNotBlank() } ?: "Altın borcu"

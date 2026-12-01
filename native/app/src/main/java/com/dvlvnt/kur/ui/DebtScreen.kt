@@ -1,0 +1,147 @@
+package com.dvlvnt.kur.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.NotificationAdd
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.dvlvnt.kur.data.GOLD
+import com.dvlvnt.kur.data.Pt
+import com.dvlvnt.kur.data.Series
+import com.dvlvnt.kur.data.amountTxt
+import com.dvlvnt.kur.data.dateTxt
+import com.dvlvnt.kur.data.fmt
+import com.dvlvnt.kur.data.k
+import com.dvlvnt.kur.data.premOf
+import com.dvlvnt.kur.data.premPct
+import com.dvlvnt.kur.data.remaining
+import com.dvlvnt.kur.data.title
+import com.dvlvnt.kur.data.tl
+import kotlinx.coroutines.delay
+
+@Composable
+fun DebtScreen(vm: Vm, id: String) {
+    val d = vm.s.debts.find { it.id == id }
+    if (d == null) { LaunchedEffect(Unit) { vm.back() }; return }
+    val g = vm.q[GOLD.id]?.v
+    val rem = d.remaining(); val paid = rem < 0.005
+    val prem = d.premOf()
+    var range by rememberSaveable { mutableStateOf("1A") }
+    var ser by remember { mutableStateOf(Series(emptyList())) }
+    var loading by remember { mutableStateOf(true) }
+    var scrub by remember { mutableStateOf<Pt?>(null) }
+    val tick = haptic()
+    LaunchedEffect(range) { loading = true; ser = vm.series(GOLD, range); loading = false }
+    val pts = remember(ser, rem, prem) { ser.pts.map { Pt(it.t, it.v * rem * prem) } }
+
+    Column(Modifier.fillMaxSize().background(K.bg).verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(K.gold.copy(alpha = if (K.night) 0.18f else 0.35f), K.bg)))) {
+            Column {
+                TopBar(d.title(), "${amountTxt(d.qty ?: 0.0, d.unit, d.karat)} · ${dateTxt(d.date)}", onBack = { vm.back() }) {
+                    if (!paid) IconBtn(Icons.Rounded.NotificationAdd, "Alarm kur") { tick(false); vm.sheet = Sheet.AlarmEdit("debt:$id", null) }
+                    IconBtn(Icons.Rounded.Edit, "Düzenle") { tick(false); vm.sheet = Sheet.DebtEdit(id) }
+                }
+                Column(Modifier.padding(16.dp, 12.dp)) {
+                    if (paid) {
+                        Text("Ödendi", style = T.hero, color = K.accent)
+                        Text("Borç kapandı", style = T.body, color = K.sub)
+                    } else {
+                        val sc = scrub
+                        if (sc != null) {
+                            Text(fmt(sc.v, 0) + " TL", style = T.hero, color = K.text)
+                            Text(ptTime(sc.t, range), style = T.smallB, color = K.sub)
+                        } else {
+                            RollNumber(g?.let { rem * it * prem }, T.hero, decimals = 0, suffix = " TL")
+                            Text("Kuyumcu fiyatıyla bugün ödemen gereken yaklaşık tutar", style = T.body, color = K.sub)
+                        }
+                    }
+                }
+            }
+        }
+        if (!paid) {
+            Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TwoBox(Modifier.weight(1f), "Kuyumcu fiyatıyla", g?.let { tl(rem * it * prem) } ?: "-", "işçilik dahil, +%${fmt(d.premPct(), 1)}", true)
+                TwoBox(Modifier.weight(1f), "Saf altın fiyatıyla", g?.let { tl(rem * it) } ?: "-", "has altın × ${d.k()} ayar", false)
+            }
+            Spacer(Modifier.height(16.dp))
+            LineChart(pts, loading, ser.note, height = 180.dp) { scrub = it }
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("1H", "1A", "3A", "1Y").forEach { r -> Chip(r, r == range) { tick(false); range = r } }
+            }
+        }
+        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).padding(vertical = 6.dp)) {
+            InfoRow("Kalan saf altın", "${fmt(rem, 3)} gr")
+            if (g != null) {
+                InfoRow("Gram saf altın", tl2(g))
+                InfoRow("Gram, kuyumcu fiyatıyla", tl2(g * prem))
+            }
+            InfoRow("Kuyumcu farkı", "%${fmt(d.premPct(), 1)}", "Değiştir") { vm.sheet = Sheet.Prem(id) }
+            d.recv?.let { InfoRow("Borç alınırken", tl(it)) }
+        }
+        if (!paid) AlarmSection(vm, "debt:$id")
+        SectionHead("Ödemeler", if (paid) null else "Ödeme ekle") { tick(false); vm.sheet = Sheet.Pay(id) }
+        if (d.payments.isEmpty()) Text("Henüz ödeme yok.", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))
+        d.payments.reversed().forEach { p ->
+            var sure by remember(p.id) { mutableStateOf(false) }
+            LaunchedEffect(sure) { if (sure) { delay(2500); sure = false } }
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (p.kind == "gold") amountTxt(p.qty ?: 0.0, p.unit, p.karat) else tl(p.tl ?: 0.0), style = T.bodyB, color = K.text)
+                    Text(dateTxt(p.date) + (if (p.kind == "tl" && p.price != null) " · gram ${tl(p.price)}" else ""), style = T.small, color = K.sub)
+                }
+                Text("−${fmt(p.has, 3)} gr", style = T.bodyB, color = K.up)
+                IconBtn(Icons.Rounded.Delete, "Sil", tint = if (sure) K.down else K.sub) {
+                    if (!sure) { sure = true; tick(true); vm.say("Silmek için tekrar dokun") }
+                    else vm.update { st -> st.copy(debts = st.debts.map { x -> if (x.id == id) x.copy(payments = x.payments.filter { it.id != p.id }) else x }) }
+                }
+            }
+        }
+        if (!paid) Box(Modifier.padding(16.dp)) { Pill("Ödeme ekle") { vm.sheet = Sheet.Pay(id) } }
+        d.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = T.body, color = K.sub, modifier = Modifier.padding(16.dp)) }
+        Text(
+            "Büyük rakam saf altın fiyatına kuyumcu farkı (%${fmt(d.premPct(), 1)}) eklenerek hesaplanır. Alarmlar ve grafik de bu rakamla çalışır. Kuyumcunun bugünkü 22 ayar satış fiyatına göre farkı \"Değiştir\"den ayarlayabilirsin.",
+            style = T.small, color = K.sub, modifier = Modifier.padding(16.dp),
+        )
+        Spacer(Modifier.navigationBarsPadding().height(32.dp))
+    }
+}
+
+private fun tl2(v: Double) = fmt(v, 2) + " TL"
+
+@Composable
+private fun TwoBox(m: Modifier, label: String, value: String, sub: String, main: Boolean) {
+    Column(m.clip(RoundedCornerShape(8.dp)).background(if (main) K.elev else K.surface).padding(14.dp)) {
+        Text(label, style = T.small, color = K.sub)
+        Text(value, style = T.h3, color = if (main) K.text else K.text.copy(alpha = 0.85f), maxLines = 1)
+        Text(sub, style = T.tiny, color = K.sub)
+    }
+}
+

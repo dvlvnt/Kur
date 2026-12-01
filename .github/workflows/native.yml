@@ -1,0 +1,45 @@
+name: Native APK derle
+
+on:
+  push:
+    branches: [main]
+    paths: ['native/**', '.github/workflows/native.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Sabit imza anahtarını kullan
+        run: |
+          mkdir -p ~/.android
+          cp keystore/debug.keystore ~/.android/debug.keystore
+
+      - name: APK derle
+        working-directory: native
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: APK dosyasını hazırla
+        run: cp native/app/build/outputs/apk/debug/app-debug.apk kur-native.apk
+
+      - name: Release olarak yayınla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: native
+          name: Kur N (Kotlin, yeni)
+          files: kur-native.apk
+          make_latest: false
