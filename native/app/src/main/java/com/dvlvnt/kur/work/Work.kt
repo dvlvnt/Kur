@@ -31,12 +31,20 @@ import java.util.concurrent.TimeUnit
 object Notify {
     const val CH = "kur-alarm"
     const val CH2 = "kur-ozet"
+    const val CH3 = "kur-tam"
     private var nid = 4000
 
     fun channel(ctx: Context) {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CH, "Kur alarmları", NotificationManager.IMPORTANCE_HIGH).apply { description = "Fiyat alarmları" })
+            nm.createNotificationChannel(NotificationChannel(CH3, "Tam ekran alarmlar", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Çalar saat gibi çalan önemli alarmlar"
+                setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM),
+                    android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                enableVibration(true); vibrationPattern = longArrayOf(0, 600, 400, 600, 400, 600)
+                setBypassDnd(true)
+            })
             nm.createNotificationChannel(NotificationChannel(CH2, "Özet ve hatırlatmalar", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Sabah özeti, haftalık rapor, zirve uyarısı, ödeme hatırlatması" })
         }
     }
@@ -44,6 +52,7 @@ object Notify {
     fun show(ctx: Context, f: Fired, id: Int? = null, quiet: Boolean = false) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         channel(ctx)
+        if (f.loud) { loud(ctx, f); return }
         val open = Intent(ctx, MainActivity::class.java).putExtra("pair", f.pair).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pi = PendingIntent.getActivity(ctx, f.pair.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, CH)
@@ -55,6 +64,21 @@ object Notify {
             .setContentIntent(pi).setAutoCancel(true).build()
         runCatching { NotificationManagerCompat.from(ctx).notify(id ?: ((System.currentTimeMillis() / 1000 % 100000).toInt() + nid++), n) }
     }
+}
+
+private fun loud(ctx: Context, f: Fired) {
+    val i = Intent(ctx, AlarmActivity::class.java).putExtra("title", f.title).putExtra("body", f.body).putExtra("pair", f.pair)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+    val full = PendingIntent.getActivity(ctx, 7000 + (f.pair.hashCode() and 0xFFF), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    val n = NotificationCompat.Builder(ctx, Notify.CH3)
+        .setSmallIcon(R.drawable.ic_stat_kur)
+        .setContentTitle(f.title).setContentText(f.body)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(f.body))
+        .setPriority(NotificationCompat.PRIORITY_MAX)
+        .setCategory(NotificationCompat.CATEGORY_ALARM)
+        .setFullScreenIntent(full, true)
+        .setContentIntent(full).setAutoCancel(true).build()
+    runCatching { NotificationManagerCompat.from(ctx).notify(AlarmActivity.NID, n) }
 }
 
 /** ~15 dakikada bir: alarmlar, özetler, zirve uyarısı, ödeme hatırlatması, widget */

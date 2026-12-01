@@ -223,6 +223,8 @@ private fun ColumnScope.AlarmSheet(vm: Vm, targetId: String, alarmId: String?) {
     var txt by remember { mutableStateOf(show(value, type, isDebt)) }
     var repeat by remember { mutableStateOf(ex?.repeat ?: false) }
     var name by remember { mutableStateOf(ex?.name ?: "") }
+    var loud by remember { mutableStateOf(ex?.loud ?: false) }
+    val ctx = LocalContext.current
     val tick = haptic()
     fun setV(v: Double) { value = v; txt = show(v, type, isDebt) }
 
@@ -254,11 +256,21 @@ private fun ColumnScope.AlarmSheet(vm: Vm, targetId: String, alarmId: String?) {
     Spacer(Modifier.height(14.dp))
     Label("Alarm adı")
     Field(name, { name = it.take(40) }, Modifier.fillMaxWidth(), hint = "Örneğin: Euro bozdurma zamanı")
+    SwitchRowCompact("Tam ekran alarm", "Çalar saat gibi ekranı açar ve kapatana kadar çalar", loud) { on ->
+        loud = on
+        if (on && android.os.Build.VERSION.SDK_INT >= 34) {
+            val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+            if (!nm.canUseFullScreenIntent()) {
+                vm.say("Tam ekran izni ver: açılan ayarda Kur N'yi aç")
+                runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.parse("package:" + ctx.packageName))) }
+            }
+        }
+    }
     SwitchRowCompact("Her seferinde haber ver", "Kapalıysa bir kez çalar ve kapanır", repeat) { repeat = it }
     Spacer(Modifier.height(8.dp))
     Pill(if (ex == null) "Alarmı kur" else "Kaydet", Modifier.fillMaxWidth()) {
         if (!(value > 0)) { vm.say("Bir değer yaz"); return@Pill }
-        val a = Alarm(ex?.id ?: newId(), targetId, type, value, repeat, true, name.trim().ifEmpty { null })
+        val a = Alarm(ex?.id ?: newId(), targetId, type, value, repeat, true, name.trim().ifEmpty { null }, loud)
         vm.update { st -> st.copy(alarms = if (ex != null) st.alarms.map { if (it.id == a.id) a else it } else st.alarms + a, astate = st.astate + (a.id to AlarmState())) }
         vm.askNotif = true; tick(true); vm.sheet = null
         vm.say(if (ex == null) "Alarm kuruldu" else "Alarm kaydedildi")
@@ -379,6 +391,7 @@ private fun ColumnScope.DebtSheet(vm: Vm, id: String?) {
             unit = if (c == null) unit else "g", karat = if (c == null && unit == "g") karat else 22,
             recv = if (c == null) r.takeIf { it > 0 } else null, note = note.trim().ifEmpty { null },
             prem = if (c == null) parseNum(prem)?.coerceIn(0.0, 30.0) ?: PREM_DEF else null,
+            p0 = if (ex != null && ex.date == date && ex.cur == c) ex.p0 else null,
         )
         vm.update { st -> st.copy(debts = if (ex != null) st.debts.map { if (it.id == d.id) d else it } else listOf(d) + st.debts) }
         tick(true); vm.sheet = null; vm.refresh()

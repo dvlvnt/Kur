@@ -103,6 +103,12 @@ fun SettingsScreen(vm: Vm) {
             ThemeCard(Modifier.weight(1f), "Gece", "Loş, göz yormaz", GeceColors, s.theme == "gece") { tick(false); vm.update { it.copy(theme = "gece") } }
         }
 
+        SwitchRow("Gece temasına otomatik geç", "${hm(s.nightFrom)} ile ${hm(s.nightTo)} arası Gece teması", s.autoNight) { on -> vm.update { it.copy(autoNight = on) } }
+        if (s.autoNight) {
+            TimeRow("Başlangıç", s.nightFrom) { t -> vm.update { it.copy(nightFrom = t) } }
+            TimeRow("Bitiş", s.nightTo) { t -> vm.update { it.copy(nightTo = t) } }
+        }
+
         SectionHead("Güvenlik")
         SwitchRow("Parmak iziyle kilit", "Açılışta ve 1 dakikadan uzun arka planda kalınca parmak izi ya da ekran kilidi sorar", s.lock) { on ->
             if (on) {
@@ -138,12 +144,15 @@ fun SettingsScreen(vm: Vm) {
         SwitchRow("Titreşim", "Dokununca hafif titreşim", s.haptic) { on -> vm.update { it.copy(haptic = on) } }
 
         SectionHead("Bildirimler")
-        SwitchRow("Sabah özeti", "Her sabah ${"%02d".format(s.summary.h)}:${"%02d".format(s.summary.m)}'de kurlar ve borç toplamı", s.summary.on) { on -> vm.update { it.copy(summary = it.summary.copy(on = on)) }; if (on) vm.askNotif = true }
-        if (s.summary.on) ChipRow(listOf("5:30" to "05:30", "6:30" to "06:30", "7:30" to "07:30", "8:30" to "08:30", "9:30" to "09:30"), "${s.summary.h}:${"%02d".format(s.summary.m)}", Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState())) { v ->
-            val (h, m) = v.split(":").map { it.toInt() }
-            vm.update { it.copy(summary = it.summary.copy(h = h, m = m)) }
+        SwitchRow("Sabah özeti", "Her gün ${hm(s.summary.h * 60 + s.summary.m)}'de kurlar ve borç toplamı", s.summary.on) { on -> vm.update { it.copy(summary = it.summary.copy(on = on)) }; if (on) vm.askNotif = true }
+        if (s.summary.on) TimeRow("Saat", s.summary.h * 60 + s.summary.m) { t -> vm.update { it.copy(summary = it.summary.copy(h = t / 60, m = t % 60)) } }
+        SwitchRow("Haftalık rapor", "${DAYS[s.weekly.d - 1]} ${hm(s.weekly.h * 60 + s.weekly.m)}'de haftanın değişimi", s.weekly.on) { on -> vm.update { it.copy(weekly = it.weekly.copy(on = on)) }; if (on) vm.askNotif = true }
+        if (s.weekly.on) {
+            Row(Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DAYS.forEachIndexed { i, d -> Chip(d.take(3), s.weekly.d == i + 1) { vm.update { it.copy(weekly = it.weekly.copy(d = i + 1)) } } }
+            }
+            TimeRow("Saat", s.weekly.h * 60 + s.weekly.m) { t -> vm.update { it.copy(weekly = it.weekly.copy(h = t / 60, m = t % 60)) } }
         }
-        SwitchRow("Haftalık rapor", "Pazar akşamı haftanın değişimi", s.weekly.on) { on -> vm.update { it.copy(weekly = it.weekly.copy(on = on)) }; if (on) vm.askNotif = true }
         SwitchRow("Zirve uyarısı", "Bir kur son 30 günün en yükseğini ya da en düşüğünü görünce", s.peakOn) { on -> vm.update { it.copy(peakOn = on) }; if (on) vm.askNotif = true }
 
         SectionHead("Widget")
@@ -187,5 +196,23 @@ private fun ThemeCard(m: Modifier, name: String, sub: String, c: KurColors, sel:
         }
         Text(name, style = T.smallB, color = c.text, modifier = Modifier.padding(top = 10.dp), maxLines = 1)
         Text(sub, style = T.small, color = c.sub)
+    }
+}
+
+private val DAYS = listOf("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
+private fun hm(t: Int) = "%02d:%02d".format(t / 60, t % 60)
+
+/** Saat seçici satırı: dokununca saat penceresi açılır */
+@Composable
+private fun TimeRow(label: String, t: Int, onPick: (Int) -> Unit) {
+    val ctx = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().clickable {
+            android.app.TimePickerDialog(ctx, { _, h, m -> onPick(h * 60 + m) }, t / 60, t % 60, true).show()
+        }.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = T.body, color = K.sub, modifier = Modifier.weight(1f))
+        Text(hm(t), style = T.h3, color = K.accent, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(K.elev).padding(horizontal = 14.dp, vertical = 8.dp))
     }
 }

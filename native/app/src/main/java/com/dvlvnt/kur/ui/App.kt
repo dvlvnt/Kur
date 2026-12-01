@@ -42,7 +42,11 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun App(vm: Vm) {
-    KurTheme(vm.s.theme) {
+    var minute by remember { mutableStateOf(java.time.LocalTime.now().let { it.hour * 60 + it.minute }) }
+    LaunchedEffect(Unit) { while (true) { delay(30_000); minute = java.time.LocalTime.now().let { it.hour * 60 + it.minute } } }
+    val st = vm.s
+    val night = st.autoNight && (if (st.nightFrom <= st.nightTo) minute in st.nightFrom until st.nightTo else minute >= st.nightFrom || minute < st.nightTo)
+    KurTheme(if (night) "gece" else st.theme) {
         CompositionLocalProvider(LocalHapticOn provides vm.s.haptic) {
             val notifL = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
             LaunchedEffect(vm.askNotif) {

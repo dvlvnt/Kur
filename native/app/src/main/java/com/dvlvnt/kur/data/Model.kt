@@ -16,6 +16,7 @@ data class Alarm(
     val repeat: Boolean = false,
     val active: Boolean = true,
     val name: String? = null,
+    val loud: Boolean = false,
 )
 
 @Serializable
@@ -37,7 +38,7 @@ data class Conv(
 data class Summary(val on: Boolean = true, val h: Int = 5, val m: Int = 30)
 
 @Serializable
-data class Weekly(val on: Boolean = true)
+data class Weekly(val on: Boolean = true, val d: Int = 7, val h: Int = 18, val m: Int = 0)
 
 @Serializable
 data class Payment(
@@ -69,6 +70,7 @@ data class Debt(
     val prem: Double? = null,
     val plan: Plan? = null,
     val cur: String? = null, // null: altın borcu; "EUR", "USD", "TRY"…: para borcu
+    val p0: Double? = null,  // borç alındığı gün: saf gram altın fiyatı ya da kur
 )
 
 @Serializable
@@ -128,6 +130,9 @@ data class AppState(
     val jew: List<JewPrice> = emptyList(),
     val peakOn: Boolean = true,
     val cmp: List<String> = emptyList(),
+    val autoNight: Boolean = false,
+    val nightFrom: Int = 22 * 60,
+    val nightTo: Int = 7 * 60,
 )
 
 @Serializable

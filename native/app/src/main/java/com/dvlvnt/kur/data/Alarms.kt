@@ -35,7 +35,7 @@ fun AppState.alarmText(a: Alarm): String {
     }
 }
 
-data class Fired(val title: String, val body: String, val pair: String)
+data class Fired(val title: String, val body: String, val pair: String, val loud: Boolean = false)
 
 /** Alarmları kontrol eder; güncel durum ve çalan alarmlar döner */
 fun checkAlarms(s: AppState, q: Map<String, Quote>): Pair<AppState, List<Fired>> {
@@ -65,7 +65,7 @@ fun checkAlarms(s: AppState, q: Map<String, Quote>): Pair<AppState, List<Fired>>
         if (hit && st.armed) {
             st = st.copy(armed = false, firedAt = System.currentTimeMillis())
             if (!a.repeat) out = a.copy(active = false)
-            fired += Fired(nm ?: if (isDebt) "Borç alarmı" else "Kur alarmı", msg, a.pair)
+            fired += Fired(nm ?: if (isDebt) "Borç alarmı" else "Kur alarmı", msg, a.pair, a.loud)
         } else if (!hit && a.repeat && (a.type != "near" || away)) st = st.copy(armed = true)
         astate[a.id] = st
         out

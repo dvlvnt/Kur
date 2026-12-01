@@ -33,8 +33,8 @@ object Daily {
             Notify.show(ctx, Fired("Günaydın, kurlar", summary(s, q), ""), id = 4100, quiet = true)
         }
 
-        // haftalık rapor: pazar 18:00 sonrası
-        if (s.weekly.on && today.dayOfWeek == DayOfWeek.SUNDAY && now.hour >= 18 && store.getStr("st.wk") != weekStart(today)) {
+        // haftalık rapor: seçilen gün ve saat
+        if (s.weekly.on && today.dayOfWeek.value == s.weekly.d && mins >= s.weekly.h * 60 + s.weekly.m && store.getStr("st.wk") != weekStart(today)) {
             store.putStr("st.wk", weekStart(today))
             val lines = s.pairs.take(6).mapNotNull { p ->
                 val cur = q[p.id]?.v ?: return@mapNotNull null

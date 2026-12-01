@@ -1,6 +1,7 @@
 package com.dvlvnt.kur.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +51,8 @@ import com.dvlvnt.kur.data.ratePair
 import com.dvlvnt.kur.data.amount
 import com.dvlvnt.kur.data.remTxt
 import com.dvlvnt.kur.data.code
+import com.dvlvnt.kur.data.has0
+import com.dvlvnt.kur.data.grams
 import com.dvlvnt.kur.data.planEnd
 import com.dvlvnt.kur.data.planTxt
 import com.dvlvnt.kur.data.tl
@@ -65,6 +69,11 @@ fun DebtScreen(vm: Vm, id: String) {
     val cpair = if (gold) GOLD else d.ratePair()
     val rate = if (gold) g else if (d.cur == "TRY") 1.0 else vm.q[cpair?.id]?.v
     val unitS = if (gold) "gr" else code(d.cur!!)
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // borç alındığı günün fiyatı: bir kez hesaplanıp kaydedilir
+    LaunchedEffect(d.id, d.date, d.cur) {
+        if (d.p0 == null && cpair != null) vm.rateOn(cpair, d.date)?.let { p -> vm.update { st -> st.copy(debts = st.debts.map { if (it.id == d.id) it.copy(p0 = p) else it }) } }
+    }
     var range by rememberSaveable { mutableStateOf("1A") }
     var ser by remember { mutableStateOf(Series(emptyList())) }
     var loading by remember { mutableStateOf(true) }
@@ -77,10 +86,13 @@ fun DebtScreen(vm: Vm, id: String) {
         Box(Modifier.fillMaxWidth().background(K.bg)) {
             Column {
                 TopBar(d.title(), "${d.amount()} · ${dateTxt(d.date)}", onBack = { vm.back() }) {
+                    IconBtn(Icons.Rounded.Share, "Paylaş") { tick(false); shareDebt(ctx, d, rate?.let { rem * it * prem }) }
                     if (!paid) IconBtn(Icons.Rounded.NotificationAdd, "Alarm kur") { tick(false); vm.sheet = Sheet.AlarmEdit("debt:$id", null) }
                     IconBtn(Icons.Rounded.Edit, "Düzenle") { tick(false); vm.sheet = Sheet.DebtEdit(id) }
                 }
+                StartCard(d, rate, prem)
                 Column(Modifier.padding(16.dp, 12.dp)) {
+                    Text("Bugün", style = T.smallB, color = K.sub)
                     if (paid) {
                         Text("Ödendi", style = T.hero, color = K.up)
                         Text("Borç kapandı", style = T.body, color = K.sub)
@@ -157,7 +169,6 @@ fun DebtScreen(vm: Vm, id: String) {
             }
         }
         if (!paid) Box(Modifier.padding(16.dp)) { Pill("Ödeme ekle") { vm.sheet = Sheet.Pay(id) } }
-        d.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = T.body, color = K.sub, modifier = Modifier.padding(16.dp)) }
         if (gold) Text(
             "Büyük rakam saf altın fiyatına kuyumcu farkı (%${fmt(d.premPct(), 1)}) eklenerek hesaplanır. Alarmlar ve grafik de bu rakamla çalışır. Kuyumcunun bugünkü 22 ayar satış fiyatına göre farkı \"Değiştir\"den ayarlayabilirsin.",
             style = T.small, color = K.sub, modifier = Modifier.padding(16.dp),
@@ -177,3 +188,63 @@ private fun TwoBox(m: Modifier, label: String, value: String, sub: String, main:
     }
 }
 
+
+/** Borcun alındığı günün bütün bilgileri: sayfanın en üstünde */
+@Composable
+private fun StartCard(d: com.dvlvnt.kur.data.Debt, rateNow: Double?, prem: Double) {
+    val gold = d.isGold
+    val q = d.qty ?: 0.0
+    val rows = mutableListOf<Pair<String, String>>()
+    rows += "Aldığın gün" to dateTxt(d.date)
+    rows += "Aldığın" to d.amount()
+    var then: Double? = null
+    if (gold) {
+        val has = d.has0()
+        if (d.unit != "g" || d.karat != 24) rows += "Saf altın karşılığı" to "${fmt(has, 3)} gr"
+        d.recv?.let { r ->
+            rows += "Sana gönderilen" to tl(r)
+            val grams = d.grams()
+            rows += "O gün gram fiyatın (${d.k()} ayar)" to tl2(r / grams)
+            rows += "O gün 24 ayar karşılığı" to tl2(r / has)
+            then = r
+        }
+        d.p0?.let { p ->
+            rows += "O gün saf altın (piyasa)" to tl2(p)
+            if (d.recv != null) rows += "Senin fiyatınla piyasa farkı" to "%" + fmt((d.recv / (has * p) - 1) * 100, 1)
+            else { then = has * p * prem; rows += "O gün değeri (kuyumcu fiyatıyla)" to tl(then!!) }
+        }
+    } else {
+        val c = d.cur!!
+        if (c != "TRY") d.p0?.let { p ->
+            rows += "O gün 1 ${code(c)}" to tl2(p)
+            then = q * p
+            rows += "O gün TL karşılığı" to tl(q * p)
+        }
+    }
+    val now = rateNow?.let { d.has0() * it * prem }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.surface).border(1.dp, K.hi, RoundedCornerShape(10.dp)).padding(vertical = 8.dp)) {
+        Text("Borcu aldığın gün", style = T.h3, color = K.text, modifier = Modifier.padding(16.dp, 6.dp))
+        rows.forEach { (a, b) -> InfoRow(a, b) }
+        val t = then
+        if (t != null && now != null && (d.cur == null || d.cur != "TRY")) {
+            val df = now - t
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Text("Bugüne kadar değişim", style = T.body, color = K.sub, modifier = Modifier.weight(1f))
+                Text("${if (df >= 0) "+" else "−"}${tl(kotlin.math.abs(df))} (${com.dvlvnt.kur.data.pct(df / t * 100)})", style = T.bodyB, color = if (df >= 0) K.down else K.up)
+            }
+            Text("Ödeme yapılmasaydı tüm borcun bugünkü değeri ${tl(now)}", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        } else if (d.p0 == null && (d.cur == null || d.cur != "TRY")) Text("O günün fiyatı yükleniyor", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        d.note?.takeIf { it.isNotBlank() }?.let { InfoRow("Not", it) }
+    }
+}
+
+private fun shareDebt(ctx: android.content.Context, d: com.dvlvnt.kur.data.Debt, now: Double?) {
+    val lines = mutableListOf(d.title())
+    lines += "Alınan: ${d.amount()} (${dateTxt(d.date)})"
+    d.recv?.let { lines += "Gönderilen para: ${tl(it)}" }
+    if (d.payments.isNotEmpty()) lines += "Ödenen: ${d.payments.size} ödeme"
+    lines += "Kalan: ${d.remTxt()}"
+    now?.let { lines += "Bugünkü değeri: ${tl(it)}" + (if (d.isGold) " (kuyumcu fiyatıyla)" else "") }
+    val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, lines.joinToString("\n"))
+    ctx.startActivity(android.content.Intent.createChooser(i, "Borç durumunu paylaş").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+}
