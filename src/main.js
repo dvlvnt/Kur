@@ -614,6 +614,8 @@ async function renderPeak(p) {
     <p class="rtxt">${esc(verdict[1])}</p>
     <label class="swrow switch"><span>Zirve uyarısı<small>${esc(code(p.b))} ile ${esc(code(p.q))} alırken kur son 30 günün en yükseğini geçince haber ver</small></span><input type="checkbox" id="pkOn" ${on ? 'checked' : ''}/><i></i></label>`;
   if (!reduced) animate(box.querySelector('.rmark'), { left: ['0%', `${(pos * 100).toFixed(1)}%`] }, { type: 'spring', stiffness: 140, damping: 20 });
+  // uçlarda etiket ekran dışına taşmasın
+  { const lb = box.querySelector('.rmark b'); if (pos > 0.8) { lb.style.left = 'auto'; lb.style.right = '-6px'; lb.style.transform = 'none'; } else if (pos < 0.2) { lb.style.left = '-6px'; lb.style.transform = 'none'; } }
   if (on) { S.peaks[p.id] = { hi, at: Date.now() }; save(); syncAll(); }
   box.querySelector('#pkOn').onchange = async (e) => {
     tick(false);

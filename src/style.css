@@ -759,3 +759,10 @@ body.th-spot .tip { background: #282828; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.
 body.th-spot .hempty { border: 0; background: #181818; }
 body.th-spot .stamp { color: #1ED760; border-color: #1ED760; }
 .lflap.rollwrap { display: none; }
+
+/* yatay kaymayı engelle: sayfalar sadece dikey kayar */
+#home, .detail, .board-screen, .sheet { overflow-x: hidden; }
+.ranges { max-width: 100%; }
+body.th-spot .ranges { gap: 6px; }
+body.th-spot .ranges button { min-width: 0; }
+.rmark b { max-width: 40vw; }
