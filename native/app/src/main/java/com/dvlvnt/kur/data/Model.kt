@@ -133,6 +133,11 @@ data class AppState(
     val autoNight: Boolean = false,
     val nightFrom: Int = 22 * 60,
     val nightTo: Int = 7 * 60,
+    val hide: Boolean = false,      // gizli mod: rakamlar •••
+    val wHide: Boolean = false,     // widget'ta borç tutarını gizle
+    val secure: Boolean = false,    // ekran görüntüsünü engelle
+    val lockAfter: Int = 60,        // saniye: 0 hemen
+    val lockScope: String = "all",  // all | debts
 )
 
 @Serializable

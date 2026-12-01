@@ -17,7 +17,20 @@ android {
         versionName = "2.0"
     }
 
+    // Gizli imza anahtarı: GitHub Actions içinde şifresi çözülür, depoda şifreli durur
+    val ks = System.getenv("KUR_KS")
+    signingConfigs {
+        if (ks != null) create("kur") {
+            storeFile = file(ks)
+            storePassword = System.getenv("KUR_KS_PASS")
+            keyAlias = "kur"
+            keyPassword = System.getenv("KUR_KS_PASS")
+        }
+    }
     buildTypes {
+        debug {
+            if (ks != null) signingConfig = signingConfigs.getByName("kur")
+        }
         release {
             isMinifyEnabled = false
         }

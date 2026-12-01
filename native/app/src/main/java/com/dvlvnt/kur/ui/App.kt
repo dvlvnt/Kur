@@ -47,10 +47,15 @@ fun App(vm: Vm) {
     val st = vm.s
     val night = st.autoNight && (if (st.nightFrom <= st.nightTo) minute in st.nightFrom until st.nightTo else minute >= st.nightFrom || minute < st.nightTo)
     KurTheme(if (night) "gece" else st.theme) {
-        CompositionLocalProvider(LocalHapticOn provides vm.s.haptic) {
+        CompositionLocalProvider(LocalHapticOn provides vm.s.haptic, LocalHide provides vm.s.hide) {
             val notifL = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
             LaunchedEffect(vm.askNotif) {
                 if (vm.askNotif) { vm.askNotif = false; if (Build.VERSION.SDK_INT >= 33) notifL.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
+            val act = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+            LaunchedEffect(vm.s.secure) {
+                if (vm.s.secure) act?.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                else act?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
             }
             BackHandler(enabled = vm.stack.size > 1 || vm.sheet != null) { vm.back() }
 
@@ -77,7 +82,8 @@ fun App(vm: Vm) {
                 Banner(vm)
                 Toast(vm)
                 SheetHost(vm)
-                if (vm.locked) LockScreen(vm)
+                val sensitive = vm.s.lockScope == "all" || vm.tab == "debts" || vm.top is Scr.DebtS || vm.top is Scr.Tool
+                if (vm.locked && sensitive) LockScreen(vm)
             }
         }
     }

@@ -45,7 +45,7 @@ object Widgets {
         val miniId = s.mini.takeIf { m -> s.pairs.any { it.id == m } } ?: s.pairs.firstOrNull()?.id
         val open = s.debts.filter { it.remaining() >= 0.005 }
         val vals = open.map { it.valueTl(q) }
-        val debt = if (open.isEmpty()) (if (s.debts.isEmpty()) null else "Ödendi") else if (vals.all { it != null }) fmt(vals.sumOf { it!! }, 0) + " TL" else old?.debt
+        val debt = if (s.wHide && open.isNotEmpty()) "••• TL" else if (open.isEmpty()) (if (s.debts.isEmpty()) null else "Ödendi") else if (vals.all { it != null }) fmt(vals.sumOf { it!! }, 0) + " TL" else old?.debt
         val snap = WSnap(LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")), rows, miniId?.let { row(it) }, debt, if (open.isEmpty()) "" else "${open.size} açık borç")
         store.putStr(KEY, JSON.encodeToString(WSnap.serializer(), snap))
         val m = AppWidgetManager.getInstance(ctx)

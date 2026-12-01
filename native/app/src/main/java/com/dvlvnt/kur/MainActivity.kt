@@ -24,6 +24,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         vm.auth = { ok -> authenticate(ok) }
         vm.bioError = {
             when (BiometricManager.from(this).canAuthenticate(BIOMETRIC_WEAK or DEVICE_CREDENTIAL)) {
@@ -66,7 +67,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (vm.s.lock && vm.hiddenAt > 0 && System.currentTimeMillis() - vm.hiddenAt > 60_000) vm.locked = true
+        if (vm.s.lock && vm.hiddenAt > 0 && System.currentTimeMillis() - vm.hiddenAt >= vm.s.lockAfter * 1000L) vm.locked = true
         vm.start()
     }
 

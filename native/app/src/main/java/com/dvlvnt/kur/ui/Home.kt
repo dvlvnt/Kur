@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import kotlin.math.max
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -144,6 +146,7 @@ private fun Watchlist(vm: Vm) {
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             TabHeader("İzleme listesi") {
+                EyeBtn(vm)
                 IconBtn(Icons.Rounded.Add, "Kur ekle") { tick(false); vm.sheet = Sheet.AddPair }
             }
             Row(Modifier.padding(start = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -303,6 +306,7 @@ private fun DebtsTab(vm: Vm) {
     val g = vm.q[GOLD.id]?.v
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         TabHeader("Borçlar", g?.let { "Gram altın ${fmt(it, 2)} TL" }) {
+            EyeBtn(vm)
             IconBtn(Icons.Rounded.Add, "Borç ekle") { vm.sheet = Sheet.DebtEdit(null) }
         }
         if (s.debts.isEmpty()) {
@@ -321,7 +325,7 @@ private fun DebtsTab(vm: Vm) {
                     .border(1.dp, if (allGold) K.gold.copy(alpha = 0.25f) else K.hi, RoundedCornerShape(10.dp)).padding(16.dp),
             ) {
                 Text("Kalan borç, bugünkü TL karşılığı", style = T.smallB, color = if (allGold) K.gold else K.sub)
-                RollNumber(total, T.hero, decimals = 0, suffix = " TL")
+                RollNumber(total, T.hero, decimals = 0, suffix = " TL", secret = true)
                 Text("${open.size} açık borç" + (if (s.debts.size > open.size) " · ${s.debts.size - open.size} ödendi" else ""), style = T.small, color = K.sub)
                 if (paidRatio != null) {
                     Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(K.elev)) {
@@ -345,16 +349,24 @@ private fun DebtRow(vm: Vm, d: Debt) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(d.title(), style = T.bodyB, color = K.text, maxLines = 1)
-                Text("${d.amount()} · ${com.dvlvnt.kur.data.dateTxt(d.date)}", style = T.small, color = K.sub, maxLines = 1)
+                Text("${hv(d.amount())} · ${com.dvlvnt.kur.data.dateTxt(d.date)}", style = T.small, color = K.sub, maxLines = 1)
             }
             Column(horizontalAlignment = Alignment.End) {
                 if (rem < 0.005) Text("Ödendi", style = T.bodyB, color = K.up)
                 else {
-                    RollNumber(d.valueTl(vm.q), T.num, decimals = 0, suffix = " TL")
-                    Text(d.remOwnTxt(), style = T.small, color = K.sub)
+                    RollNumber(d.valueTl(vm.q), T.num, decimals = 0, suffix = " TL", secret = true)
+                    Text(hv(d.remOwnTxt()), style = T.small, color = K.sub)
                 }
             }
         }
         Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(K.hi.copy(alpha = 0.5f)))
+    }
+}
+
+@Composable
+fun EyeBtn(vm: Vm) {
+    val h = vm.s.hide
+    IconBtn(if (h) androidx.compose.material.icons.Icons.Rounded.VisibilityOff else androidx.compose.material.icons.Icons.Rounded.Visibility, if (h) "Tutarları göster" else "Tutarları gizle", tint = if (h) K.accent else K.text) {
+        vm.update { it.copy(hide = !h) }
     }
 }

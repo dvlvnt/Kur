@@ -182,15 +182,19 @@ class Vm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun importBackup(text: String): Boolean {
-        val n = store.parseBackup(text) ?: return false
+    /** 0: tamam, 1: şifre gerekli ya da yanlış, 2: Kur yedeği değil */
+    fun importBackup(text: String, pass: String? = null): Int {
+        val locked = store.isLocked(text)
+        val n0 = store.parseBackup(text, pass) ?: return if (locked) 1 else 2
+        val n = n0.copy(key = n0.key.ifEmpty { s.key })
         sparks.clear(); q.clear()
-        update { n.copy() }
+        update { n }
         market.key = n.key
-        refresh(); n.pairs.forEach { loadSpark(it) }
-        return true
+        refresh()
+        return 0
     }
-    fun backupText() = store.backupText(s)
+    fun isLockedBackup(text: String) = store.isLocked(text)
+    fun backupText(pass: String? = null, withKey: Boolean = false) = store.backupText(s, pass, withKey)
     fun used() = store.usedToday()
 
     fun isGoldPair(p: CurPair) = isAsset(p.b) || isAsset(p.q)

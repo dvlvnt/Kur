@@ -60,7 +60,8 @@ import kotlin.math.abs
 
 /** Sayı akarak değişir (eski değerden yenisine) */
 @Composable
-fun RollNumber(value: Double?, style: TextStyle, color: Color = K.text, decimals: Int? = null, suffix: String = "", fromZero: Boolean = true) {
+fun RollNumber(value: Double?, style: TextStyle, color: Color = K.text, decimals: Int? = null, suffix: String = "", fromZero: Boolean = true, secret: Boolean = false) {
+    if (secret && LocalHide.current) { Text("•••" + suffix, style = style, color = color, maxLines = 1); return }
     if (value == null || !value.isFinite()) { Text("-", style = style, color = color); return }
     val f = remember { Animatable(if (fromZero) 0f else 1f) }
     var from by remember { mutableDoubleStateOf(0.0) }
@@ -125,6 +126,11 @@ fun CurTile(c: String, label: String, size: Dp = 48.dp, radius: Dp = 4.dp) {
 
 
 val LocalHapticOn = androidx.compose.runtime.compositionLocalOf { true }
+val LocalHide = androidx.compose.runtime.compositionLocalOf { false }
+
+/** Gizli moddayken tutarı ••• yapar */
+@Composable
+fun hv(s: String): String = if (LocalHide.current) "•••" else s
 
 @Composable
 fun haptic(): (Boolean) -> Unit {

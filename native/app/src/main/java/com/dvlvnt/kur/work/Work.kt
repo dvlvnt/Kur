@@ -61,7 +61,10 @@ object Notify {
             .setStyle(NotificationCompat.BigTextStyle().bigText(f.body))
             .setPriority(if (quiet) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
             .setChannelId(if (quiet) CH2 else CH)
-            .setContentIntent(pi).setAutoCancel(true).build()
+            .setContentIntent(pi).setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(NotificationCompat.Builder(ctx, if (quiet) CH2 else CH).setSmallIcon(R.drawable.ic_stat_kur).setContentTitle(f.title).setContentText("Ayrıntı için kilidi aç").build())
+            .build()
         runCatching { NotificationManagerCompat.from(ctx).notify(id ?: ((System.currentTimeMillis() / 1000 % 100000).toInt() + nid++), n) }
     }
 }
@@ -77,7 +80,10 @@ private fun loud(ctx: Context, f: Fired) {
         .setPriority(NotificationCompat.PRIORITY_MAX)
         .setCategory(NotificationCompat.CATEGORY_ALARM)
         .setFullScreenIntent(full, true)
-        .setContentIntent(full).setAutoCancel(true).build()
+        .setContentIntent(full).setAutoCancel(true)
+        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        .setPublicVersion(NotificationCompat.Builder(ctx, Notify.CH3).setSmallIcon(R.drawable.ic_stat_kur).setContentTitle(f.title).setContentText("Ayrıntı için kilidi aç").build())
+        .build()
     runCatching { NotificationManagerCompat.from(ctx).notify(AlarmActivity.NID, n) }
 }
 

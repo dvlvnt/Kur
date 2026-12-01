@@ -101,7 +101,7 @@ private fun HoldScreen(vm: Vm) {
         }
         Panel {
             Text("Toplam değer", style = T.smallB, color = K.sub)
-            RollNumber(total, T.hero, decimals = 0, suffix = " ${code(h.base)}")
+            RollNumber(total, T.hero, decimals = 0, suffix = " ${code(h.base)}", secret = true)
             if (cost > 0 && total != null) {
                 val pl = total - cost
                 Text("${signed(pl)} ${code(h.base)} (${pct(pl / cost * 100)}) · ödediğin ${fmt(cost, 0)} ${code(h.base)}", style = T.bodyB, color = if (pl >= 0) K.up else K.down, modifier = Modifier.padding(top = 4.dp))
@@ -124,7 +124,7 @@ private fun HoldScreen(vm: Vm) {
                     }
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(r.value?.let { tl0(it) } ?: "-", style = T.num, color = K.text)
+                    Text(hv(r.value?.let { tl0(it) } ?: "-"), style = T.num, color = K.text)
                     if (r.cost > 0 && r.value != null) Text(pct((r.value - r.cost) / r.cost * 100), style = T.small, color = if (r.value >= r.cost) K.up else K.down)
                 }
             }
@@ -281,7 +281,7 @@ private fun SalaryScreen(vm: Vm) {
                 Text("${fmt(sal.amt, 0)} ${code(sal.cur)} maaş, bugün", style = T.smallB, color = K.sub)
                 val sc = scrub
                 if (sc != null) { Text(tl0(sc.v), style = T.hero, color = K.text); Text(ptTime(sc.t, range), style = T.small, color = K.sub) }
-                else RollNumber(rate?.let { it * sal.amt }, T.hero, decimals = 0, suffix = " TL")
+                else RollNumber(rate?.let { it * sal.amt }, T.hero, decimals = 0, suffix = " TL", secret = true)
                 Text("Maaş günü her ayın ${sal.day}'i", style = T.small, color = K.sub)
             }
             if (pair != null) {

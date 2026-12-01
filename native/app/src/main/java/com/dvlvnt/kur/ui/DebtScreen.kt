@@ -86,7 +86,7 @@ fun DebtScreen(vm: Vm, id: String) {
     Column(Modifier.fillMaxSize().background(K.bg).verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().background(K.bg)) {
             Column {
-                TopBar(d.title(), "${d.amount()} · ${dateTxt(d.date)}", onBack = { vm.back() }) {
+                TopBar(d.title(), "${hv(d.amount())} · ${dateTxt(d.date)}", onBack = { vm.back() }) {
                     IconBtn(Icons.Rounded.Share, "Paylaş") { tick(false); vm.sheet = Sheet.ShareS(id) }
                     if (!paid) IconBtn(Icons.Rounded.NotificationAdd, "Alarm kur") { tick(false); vm.sheet = Sheet.AlarmEdit("debt:$id", null) }
                     IconBtn(Icons.Rounded.Edit, "Düzenle") { tick(false); vm.sheet = Sheet.DebtEdit(id) }
@@ -100,10 +100,10 @@ fun DebtScreen(vm: Vm, id: String) {
                     } else {
                         val sc = scrub
                         if (sc != null) {
-                            Text(fmt(sc.v, 0) + " TL", style = T.hero, color = K.text)
+                            Text(hv(fmt(sc.v, 0) + " TL"), style = T.hero, color = K.text)
                             Text(ptTime(sc.t, range), style = T.smallB, color = K.sub)
                         } else {
-                            RollNumber(rate?.let { rem * it * prem }, T.hero, decimals = 0, suffix = " TL")
+                            RollNumber(rate?.let { rem * it * prem }, T.hero, decimals = 0, suffix = " TL", secret = true)
                             Text(if (gold) "Kuyumcu fiyatıyla bugün ödemen gereken yaklaşık tutar" else "Kalan ${d.remTxt()}, bugünkü kurla TL karşılığı", style = T.body, color = K.sub)
                         }
                     }
@@ -112,11 +112,11 @@ fun DebtScreen(vm: Vm, id: String) {
         }
         if (!paid && gold) {
             Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TwoBox(Modifier.weight(1f), "Kuyumcu fiyatıyla", g?.let { tl(rem * it * prem) } ?: "-", "işçilik dahil, +%${fmt(d.premPct(), 1)}", true)
-                TwoBox(Modifier.weight(1f), "Saf altın fiyatıyla", g?.let { tl(rem * it) } ?: "-", "has altın × ${d.k()} ayar", false)
+                TwoBox(Modifier.weight(1f), "Kuyumcu fiyatıyla", hv(g?.let { tl(rem * it * prem) } ?: "-"), "işçilik dahil, +%${fmt(d.premPct(), 1)}", true)
+                TwoBox(Modifier.weight(1f), "Saf altın fiyatıyla", hv(g?.let { tl(rem * it) } ?: "-"), "has altın × ${d.k()} ayar", false)
             }
         }
-        if (!paid && cpair != null) {
+        if (!paid && cpair != null && !LocalHide.current) {
             Spacer(Modifier.height(16.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(K.hi))
             TvChart(pts, loading, ser.note, range, vm.s.chart, alarmLines(vm, "debt:$id"), height = 280.dp, decimals = 0) { scrub = it }
@@ -127,19 +127,19 @@ fun DebtScreen(vm: Vm, id: String) {
         }
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).padding(vertical = 6.dp)) {
             if (gold) {
-                InfoRow("Kalan", d.remOwnTxt())
-                InfoRow("Kalan saf altın", "${fmt(rem, 3)} gr")
+                InfoRow("Kalan", hv(d.remOwnTxt()))
+                InfoRow("Kalan saf altın", hv("${fmt(rem, 3)} gr"))
                 if (g != null) {
                     InfoRow("Gram saf altın", tl2(g))
                     InfoRow("Gram, kuyumcu fiyatıyla", tl2(g * prem))
                 }
                 InfoRow("Kuyumcu farkı", "%${fmt(d.premPct(), 1)}", "Değiştir") { vm.sheet = Sheet.Prem(id) }
             } else {
-                InfoRow("Kalan", d.remTxt())
-                InfoRow("Ödenen", "${fmt(d.payments.sumOf { it.has }, 2)} $unitS")
+                InfoRow("Kalan", hv(d.remTxt()))
+                InfoRow("Ödenen", hv("${fmt(d.payments.sumOf { it.has }, 2)} $unitS"))
                 if (d.cur != "TRY" && rate != null) InfoRow("1 $unitS", tl2(rate))
             }
-            d.recv?.let { InfoRow("Borç alınırken", tl(it)) }
+            d.recv?.let { InfoRow("Borç alınırken", hv(tl(it))) }
         }
         if (!paid) AlarmSection(vm, "debt:$id")
         if (!paid) {
@@ -147,7 +147,7 @@ fun DebtScreen(vm: Vm, id: String) {
             val end = d.planEnd()
             if (d.plan == null || end == null) Text("Her ay ne kadar ödeyeceğini gir, bitiş tarihini hesaplayayım ve o gün hatırlatayım.", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))
             else Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).padding(vertical = 6.dp)) {
-                InfoRow("Her ayın ${d.plan.day}'inde", d.planTxt() ?: "")
+                InfoRow("Her ayın ${d.plan.day}'inde", hv(d.planTxt() ?: ""))
                 InfoRow("Kalan taksit", "${end.first} ay")
                 InfoRow("Tahmini bitiş", dateTxt(end.second.toString()))
                 if (d.plan.remind) InfoRow("Hatırlatma", "Açık, saat 10:00")
@@ -160,10 +160,10 @@ fun DebtScreen(vm: Vm, id: String) {
             LaunchedEffect(sure) { if (sure) { delay(2500); sure = false } }
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(when (p.kind) { "gold" -> amountTxt(p.qty ?: 0.0, p.unit, p.karat); "cur" -> "${fmt(p.qty ?: 0.0, 2)} $unitS"; else -> tl(p.tl ?: 0.0) }, style = T.bodyB, color = K.text)
+                    Text(hv(when (p.kind) { "gold" -> amountTxt(p.qty ?: 0.0, p.unit, p.karat); "cur" -> "${fmt(p.qty ?: 0.0, 2)} $unitS"; else -> tl(p.tl ?: 0.0) }), style = T.bodyB, color = K.text)
                     Text(dateTxt(p.date) + (if (p.kind == "tl" && p.price != null && d.cur != "TRY") (if (gold) " · gram ${tl(p.price)}" else " · kur ${fmt(p.price)}") else ""), style = T.small, color = K.sub)
                 }
-                Text("−${fmt(p.has, if (gold) 3 else 2)} $unitS", style = T.bodyB, color = K.up)
+                Text(hv("−${fmt(p.has, if (gold) 3 else 2)} $unitS"), style = T.bodyB, color = K.up)
                 IconBtn(Icons.Rounded.Delete, "Sil", tint = if (sure) K.down else K.sub) {
                     if (!sure) { sure = true; tick(true); vm.say("Silmek için tekrar dokun") }
                     else vm.update { st -> st.copy(debts = st.debts.map { x -> if (x.id == id) x.copy(payments = x.payments.filter { it.id != p.id }) else x }) }
@@ -226,15 +226,15 @@ private fun StartCard(d: com.dvlvnt.kur.data.Debt, rateNow: Double?, prem: Doubl
     val now = rateNow?.let { d.has0() * it * prem }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.surface).border(1.dp, K.hi, RoundedCornerShape(10.dp)).padding(vertical = 8.dp)) {
         Text("Borcu aldığın gün", style = T.h3, color = K.text, modifier = Modifier.padding(16.dp, 6.dp))
-        rows.forEach { (a, b) -> InfoRow(a, b) }
+        rows.forEach { (a, b) -> InfoRow(a, if (a == "Aldığın gün" || a.startsWith("O gün saf") || a.startsWith("O gün 1 ")) b else hv(b)) }
         val t = then
         if (t != null && now != null && (d.cur == null || d.cur != "TRY")) {
             val df = now - t
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Text("Bugüne kadar değişim", style = T.body, color = K.sub, modifier = Modifier.weight(1f))
-                Text("${if (df >= 0) "+" else "−"}${tl(kotlin.math.abs(df))} (${com.dvlvnt.kur.data.pct(df / t * 100)})", style = T.bodyB, color = if (df >= 0) K.down else K.up)
+                Text(hv("${if (df >= 0) "+" else "−"}${tl(kotlin.math.abs(df))}") + " (${com.dvlvnt.kur.data.pct(df / t * 100)})", style = T.bodyB, color = if (df >= 0) K.down else K.up)
             }
-            Text("Ödeme yapılmasaydı tüm borcun bugünkü değeri ${tl(now)}", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            Text("Ödeme yapılmasaydı tüm borcun bugünkü değeri ${hv(tl(now))}", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         } else if (d.p0 == null && (d.cur == null || d.cur != "TRY")) Text("O günün fiyatı yükleniyor", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         d.note?.takeIf { it.isNotBlank() }?.let { InfoRow("Not", it) }
     }

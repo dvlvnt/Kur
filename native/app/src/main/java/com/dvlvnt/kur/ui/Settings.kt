@@ -52,11 +52,14 @@ fun SettingsScreen(vm: Vm) {
     var key by remember { mutableStateOf(s.key) }
     var testing by remember { mutableStateOf(false) }
     var restore by remember { mutableStateOf<String?>(null) }
+    var bPass by remember { mutableStateOf("") }
+    var bKey by remember { mutableStateOf(false) }
+    var rPass by remember { mutableStateOf("") }
     val tick = haptic()
 
     val exportL = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) runCatching {
-            ctx.contentResolver.openOutputStream(uri)!!.use { it.write(vm.backupText().toByteArray()) }
+            ctx.contentResolver.openOutputStream(uri)!!.use { it.write(vm.backupText(bPass.ifEmpty { null }, bKey).toByteArray()) }
             vm.say("Yedek kaydedildi")
         }.onFailure { vm.say("Yedek kaydedilemedi") }
     }
@@ -110,13 +113,25 @@ fun SettingsScreen(vm: Vm) {
         }
 
         SectionHead("Güvenlik")
-        SwitchRow("Parmak iziyle kilit", "Açılışta ve 1 dakikadan uzun arka planda kalınca parmak izi ya da ekran kilidi sorar", s.lock) { on ->
+        SwitchRow("Parmak iziyle kilit", "Açılışta ve arka planda kaldıktan sonra parmak izi ya da ekran kilidi sorar", s.lock) { on ->
             if (on) {
                 val err = vm.bioError()
                 if (err != null) vm.say(err)
                 else vm.auth?.invoke { vm.update { it.copy(lock = true) }; vm.say("Kilit açıldı") }
             } else vm.auth?.invoke { vm.update { it.copy(lock = false) }; vm.say("Kilit kapatıldı") }
         }
+
+        if (s.lock) {
+            Text("Ne zaman kilitlensin", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            ChipRow(listOf("0" to "Hemen", "60" to "1 dakika", "300" to "5 dakika"), "${s.lockAfter}", Modifier.padding(horizontal = 16.dp)) { v -> vm.update { it.copy(lockAfter = v.toInt()) } }
+            Text("Neresi kilitli", style = T.small, color = K.sub, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
+            ChipRow(listOf("all" to "Bütün uygulama", "debts" to "Sadece borçlar ve araçlar"), s.lockScope, Modifier.padding(horizontal = 16.dp)) { v -> vm.update { it.copy(lockScope = v) } }
+            Spacer(Modifier.height(8.dp))
+        }
+        SwitchRow("Gizli mod", "Tutarlar ••• olarak görünür. Listedeki göz simgesiyle de açıp kapatabilirsin", s.hide) { on -> vm.update { it.copy(hide = on) } }
+        SwitchRow("Widget'ta borç tutarını gizle", "Ana ekrandaki borç widget'ında tutar yerine ••• yazar", s.wHide) { on -> vm.update { it.copy(wHide = on) } }
+        SwitchRow("Ekran görüntüsünü engelle", "Ekran görüntüsü ve kayıt alınamaz. Son uygulamalar ekranında içerik her zaman gizli", s.secure) { on -> vm.update { it.copy(secure = on) } }
+        Text("Veriler telefonda Android'in donanım anahtarıyla şifreli saklanıyor. Bildirimlerde tutarlar kilit ekranında gizli.", style = T.small, color = K.sub, modifier = Modifier.padding(16.dp, 8.dp))
 
         SectionHead("Canlı kur")
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -162,6 +177,12 @@ fun SettingsScreen(vm: Vm) {
 
         SectionHead("Yedek")
         Text("Bütün kurlar, alarmlar, borçlar ve ayarlar tek dosyada. Eski Kur uygulamasının yedeği de buradan yüklenir.", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            Label("Yedek şifresi (önerilir)")
+            Field(bPass, { bPass = it }, Modifier.fillMaxWidth(), hint = "Boş bırakırsan şifresiz", password = true)
+            Text(if (bPass.isEmpty()) "Şifresiz yedeği açan herkes borçlarını görebilir." else "Şifreyi unutursan yedek açılamaz, bir yere not et.", style = T.small, color = if (bPass.isEmpty()) K.down else K.sub, modifier = Modifier.padding(top = 6.dp))
+        }
+        SwitchRow("API anahtarını yedeğe ekle", "Kapalıysa anahtar yedekte olmaz, geri yükleyince mevcut anahtar kalır", bKey) { bKey = it }
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Pill("Yedek al", small = true) { exportL.launch("kur-yedek-${today()}.json") }
             Pill("Yedekten geri yükle", primary = false, small = true) { importL.launch(arrayOf("application/json", "text/plain", "*/*")) }
@@ -169,12 +190,20 @@ fun SettingsScreen(vm: Vm) {
         restore?.let { text ->
             Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.elev).padding(16.dp)) {
                 Text("Şu anki bilgilerin yerine yedektekiler gelecek.", style = T.bodyB, color = K.text)
+                val locked = vm.isLockedBackup(text)
+                if (locked) {
+                    Spacer(Modifier.height(10.dp))
+                    Field(rPass, { rPass = it }, Modifier.fillMaxWidth(), hint = "Yedek şifresi", password = true)
+                }
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Pill("Geri yükle", small = true) {
-                        val ok = vm.importBackup(text); restore = null
-                        vm.say(if (ok) "Yedek geri yüklendi" else "Bu dosya bir Kur yedeği değil")
+                        when (vm.importBackup(text, rPass.ifEmpty { null })) {
+                            0 -> { restore = null; rPass = ""; vm.say("Yedek geri yüklendi") }
+                            1 -> vm.say("Şifre yanlış")
+                            else -> { restore = null; vm.say("Bu dosya bir Kur yedeği değil") }
+                        }
                     }
-                    Pill("Vazgeç", primary = false, small = true) { restore = null }
+                    Pill("Vazgeç", primary = false, small = true) { restore = null; rPass = "" }
                 }
             }
         }

@@ -24,23 +24,40 @@ class Store(ctx: Context) {
 
     fun load(): AppState {
         val raw = sp.getString(KEY, null) ?: return AppState()
-        return decode(raw) ?: AppState()
+        val plain = runCatching { Crypto.dec(raw) }.getOrNull() ?: return AppState()
+        val st = decode(plain) ?: return AppState()
+        if (!raw.startsWith("enc1:")) save(st) // eski düz kaydı şifrele
+        return st
     }
 
     fun save(s: AppState) {
-        sp.edit().putString(KEY, JSON.encodeToString(AppState.serializer(), s)).apply()
+        sp.edit().putString(KEY, Crypto.enc(JSON.encodeToString(AppState.serializer(), s))).apply()
     }
 
-    fun backupText(s: AppState): String {
-        val o = buildJsonObject {
+    /** Yedek: şifre verilirse içerik şifrelenir; withKey=false ise API anahtarı yedeğe girmez */
+    fun backupText(s0: AppState, pass: String? = null, withKey: Boolean = false): String {
+        val s = if (withKey) s0 else s0.copy(key = "")
+        val inner = buildJsonObject {
             put("app", "kur"); put("v", 1); put("at", Instant.now().toString())
             put("data", buildJsonObject { put(KEY, JSON.encodeToString(AppState.serializer(), s)) })
-        }
-        return o.toString()
+        }.toString()
+        if (pass.isNullOrEmpty()) return inner
+        val (salt, iv, ct) = Crypto.lock(inner, pass)
+        return buildJsonObject {
+            put("app", "kur"); put("v", 2); put("at", Instant.now().toString())
+            put("enc", buildJsonObject { put("salt", salt); put("iv", iv); put("ct", ct) })
+        }.toString()
     }
 
-    /** Eski Kur'un ya da bu sürümün yedek dosyası → durum. Hatalıysa null. */
-    fun parseBackup(text: String): AppState? = runCatching {
+    fun isLocked(text: String): Boolean = runCatching { JSON.parseToJsonElement(text).jsonObject["enc"] is JsonObject }.getOrDefault(false)
+
+    /** Eski Kur'un ya da bu sürümün yedek dosyası → durum. Hatalıysa ya da şifre yanlışsa null. */
+    fun parseBackup(text0: String, pass: String? = null): AppState? = runCatching {
+        var text = text0
+        val top = JSON.parseToJsonElement(text).jsonObject
+        (top["enc"] as? JsonObject)?.let { e ->
+            text = Crypto.unlock(e["salt"]!!.jsonPrimitive.content, e["iv"]!!.jsonPrimitive.content, e["ct"]!!.jsonPrimitive.content, pass ?: return null) ?: return null
+        }
         val root = JSON.parseToJsonElement(text).jsonObject
         val inner: String = when {
             root["data"] is JsonObject -> root["data"]!!.jsonObject[KEY]!!.jsonPrimitive.content
@@ -82,8 +99,8 @@ class Store(ctx: Context) {
     fun bad(): Set<String> = sp.getStringSet("bad", emptySet()) ?: emptySet()
     fun markBad(s: String) { sp.edit().putStringSet("bad", bad() + s).apply() }
 
-    fun getStr(k: String): String? = sp.getString(k, null)
-    fun putStr(k: String, v: String) { sp.edit().putString(k, v).apply() }
+    fun getStr(k: String): String? = sp.getString(k, null)?.let { runCatching { Crypto.dec(it) }.getOrNull() }
+    fun putStr(k: String, v: String) { sp.edit().putString(k, if (k.startsWith("w.")) Crypto.enc(v) else v).apply() }
 
     companion object {
         const val KEY = "kur.v1"

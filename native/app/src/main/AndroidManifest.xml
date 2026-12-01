@@ -9,7 +9,9 @@
         android:label="Kur N"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_rules"
         android:supportsRtl="false"
         android:theme="@style/Theme.Kur">
         <activity

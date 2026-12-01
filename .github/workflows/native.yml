@@ -24,10 +24,30 @@ jobs:
         with:
           gradle-version: 8.11.1
 
-      - name: Sabit imza anahtarını kullan
+      - name: İmza anahtarı
+        env:
+          PASS: ${{ secrets.KUR_KS_PASS }}
         run: |
           mkdir -p ~/.android
           cp keystore/debug.keystore ~/.android/debug.keystore
+          if [ -z "$PASS" ]; then
+            echo "::warning::KUR_KS_PASS yok, eski açık anahtarla imzalanıyor"
+            exit 0
+          fi
+          if [ ! -f native/keystore.enc ]; then
+            # ilk sefer: yeni anahtar üret, şifrele, depoya ekle
+            keytool -genkeypair -keystore "$RUNNER_TEMP/kur.jks" -alias kur -keyalg RSA -keysize 4096 -validity 36500 \
+              -storepass "$PASS" -keypass "$PASS" -dname "CN=Kur N, O=dvlvnt, C=BE"
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$RUNNER_TEMP/kur.jks" -out native/keystore.enc -pass env:PASS
+            git config user.name "github-actions"; git config user.email "actions@github.com"
+            git add native/keystore.enc
+            git commit -m "Şifreli imza anahtarı eklendi [skip ci]"
+            git push
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in native/keystore.enc -out "$RUNNER_TEMP/kur.jks" -pass env:PASS
+          fi
+          echo "KUR_KS=$RUNNER_TEMP/kur.jks" >> "$GITHUB_ENV"
+          echo "KUR_KS_PASS=$PASS" >> "$GITHUB_ENV"
 
       - name: APK derle
         working-directory: native
