@@ -50,6 +50,7 @@ sealed interface Sheet {
     data class PlanS(val debtId: String) : Sheet
     data class Note(val pair: String) : Sheet
     data object Fee : Sheet
+    data class ShareS(val debtId: String) : Sheet
 }
 
 class Vm(app: Application) : AndroidViewModel(app) {

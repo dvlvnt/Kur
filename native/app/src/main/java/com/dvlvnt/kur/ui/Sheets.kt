@@ -96,6 +96,7 @@ fun SheetHost(vm: Vm) {
                 is Sheet.PlanS -> PlanSheet(vm, sh.debtId)
                 is Sheet.Note -> NoteSheet(vm, sh.pair)
                 Sheet.Fee -> FeeSheet(vm)
+                is Sheet.ShareS -> ShareSheet(vm, sh.debtId)
             }
         }
     }
@@ -493,5 +494,32 @@ private fun ColumnScope.PremSheet(vm: Vm, debtId: String) {
         val v = min(30.0, pc)
         vm.update { st -> st.copy(debts = st.debts.map { if (it.id == debtId) it.copy(prem = v) else it }) }
         vm.sheet = null; vm.say("Kuyumcu farkı %${fmt(v, 2)} olarak kaydedildi")
+    }
+}
+
+@Composable
+private fun ColumnScope.ShareSheet(vm: Vm, debtId: String) {
+    val d = vm.s.debts.find { it.id == debtId } ?: return
+    val ctx = LocalContext.current
+    val info = debtShareInfo(d, vm.q)
+    Title("Borç durumunu paylaş", "WhatsApp'ta resim, belge ya da yazı olarak gider")
+    listOf(
+        Triple("Resim", "Güzel bir kart, sohbette direkt görünür", "png"),
+        Triple("PDF", "Belge olarak, saklamak ve yazdırmak için", "pdf"),
+        Triple("Yazı", "Kısa mesaj", "txt"),
+    ).forEach { (t, sub, k) ->
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(8.dp)).background(K.elev).clickable {
+                vm.sheet = null
+                runCatching { when (k) { "png" -> sharePng(ctx, info); "pdf" -> sharePdf(ctx, info); else -> shareText(ctx, info) } }
+                    .onFailure { vm.say("Paylaşılamadı") }
+            }.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(t, style = T.bodyB, color = K.text)
+                Text(sub, style = T.small, color = K.sub)
+            }
+        }
     }
 }

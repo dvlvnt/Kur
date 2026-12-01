@@ -87,7 +87,7 @@ fun DebtScreen(vm: Vm, id: String) {
         Box(Modifier.fillMaxWidth().background(K.bg)) {
             Column {
                 TopBar(d.title(), "${d.amount()} · ${dateTxt(d.date)}", onBack = { vm.back() }) {
-                    IconBtn(Icons.Rounded.Share, "Paylaş") { tick(false); shareDebt(ctx, d, rate?.let { rem * it * prem }) }
+                    IconBtn(Icons.Rounded.Share, "Paylaş") { tick(false); vm.sheet = Sheet.ShareS(id) }
                     if (!paid) IconBtn(Icons.Rounded.NotificationAdd, "Alarm kur") { tick(false); vm.sheet = Sheet.AlarmEdit("debt:$id", null) }
                     IconBtn(Icons.Rounded.Edit, "Düzenle") { tick(false); vm.sheet = Sheet.DebtEdit(id) }
                 }
@@ -240,13 +240,3 @@ private fun StartCard(d: com.dvlvnt.kur.data.Debt, rateNow: Double?, prem: Doubl
     }
 }
 
-private fun shareDebt(ctx: android.content.Context, d: com.dvlvnt.kur.data.Debt, now: Double?) {
-    val lines = mutableListOf(d.title())
-    lines += "Alınan: ${d.amount()} (${dateTxt(d.date)})"
-    d.recv?.let { lines += "Gönderilen para: ${tl(it)}" }
-    lines += if (d.payments.isNotEmpty()) "Ödenen: ${d.payments.size} ödeme" else "Ödeme: henüz yok"
-    lines += "Kalan: ${d.remTxt()}"
-    now?.let { lines += "Bugünkü değeri: ${tl(it)}" + (if (d.isGold) " (kuyumcu fiyatıyla)" else "") }
-    val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, lines.joinToString("\n"))
-    ctx.startActivity(android.content.Intent.createChooser(i, "Borç durumunu paylaş").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-}

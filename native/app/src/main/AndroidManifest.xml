@@ -30,6 +30,13 @@
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
             android:taskAffinity="com.dvlvnt.kurn.alarm" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="com.dvlvnt.kurn.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+        </provider>
         <receiver android:name=".work.ListWidget" android:exported="true" android:label="@string/w_list">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_list" />
