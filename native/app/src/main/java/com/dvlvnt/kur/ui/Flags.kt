@@ -44,11 +44,11 @@ fun Flag(c: String, size: Dp = 28.dp) {
     }
 }
 
-private fun DrawScope.hBands(vararg cols: Color) {
+private fun DrawScope.hBands(cols: List<Color>) {
     val h = size.height / cols.size
     cols.forEachIndexed { i, c -> drawRect(c, Offset(0f, i * h), Size(size.width, h + 1)) }
 }
-private fun DrawScope.vBands(vararg cols: Color) {
+private fun DrawScope.vBands(cols: List<Color>) {
     val w = size.width / cols.size
     cols.forEachIndexed { i, c -> drawRect(c, Offset(i * w, 0f), Size(w + 1, size.height)) }
 }
@@ -80,7 +80,7 @@ private fun DrawScope.drawFlag(c: String) {
             drawCircle(Color(0xFFE30A17), w * 0.19f, Offset(w * 0.48f, cy))
             star(w * 0.69f, cy, w * 0.11f, Color.White, rot = 180f)
         }
-        "PLN" -> hBands(Color(0xFFF4F4F4), Color(0xFFDC143C))
+        "PLN" -> hBands(listOf(Color(0xFFF4F4F4), Color(0xFFDC143C)))
         "USD" -> {
             drawRect(Color.White)
             for (i in 0 until 7) drawRect(Color(0xFFB22234), Offset(0f, i * h / 7f * 1f), Size(w, h / 14f))
@@ -99,9 +99,9 @@ private fun DrawScope.drawFlag(c: String) {
             drawRect(Color(0xFFC8102E), Offset(cx - w * 0.09f, 0f), Size(w * 0.18f, h)); drawRect(Color(0xFFC8102E), Offset(0f, cy - h * 0.09f), Size(w, h * 0.18f))
         }
         "JPY" -> { drawRect(Color.White); drawCircle(Color(0xFFBC002D), w * 0.28f) }
-        "UAH" -> hBands(Color(0xFF0057B7), Color(0xFFFFD700))
+        "UAH" -> hBands(listOf(Color(0xFF0057B7), Color(0xFFFFD700)))
         "BGN" -> hBands(Color.White, Color(0xFF00966E), Color(0xFFD62612))
-        "RON" -> vBands(Color(0xFF002B7F), Color(0xFFFCD116), Color(0xFFCE1126))
+        "RON" -> vBands(listOf(Color(0xFF002B7F), Color(0xFFFCD116), Color(0xFFCE1126)))
         "CZK" -> {
             hBands(Color.White, Color(0xFFD7141A))
             val p = Path().apply { moveTo(0f, 0f); lineTo(w * 0.5f, cy); lineTo(0f, h); close() }
