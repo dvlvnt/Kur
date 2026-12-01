@@ -7,6 +7,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.StackedLineChart
+import androidx.compose.material.icons.rounded.Diamond
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -76,7 +82,7 @@ fun SettingsScreen(vm: Vm) {
                     androidx.compose.material3.Icon(when (id) {
                         "hold" -> androidx.compose.material.icons.Icons.Rounded.AccountBalance
                         "salary" -> androidx.compose.material.icons.Icons.Rounded.Payments
-                        "sends" -> androidx.compose.material.icons.Icons.Rounded.Send
+                        "sends" -> androidx.compose.material.icons.Icons.AutoMirrored.Rounded.Send
                         "cmp" -> androidx.compose.material.icons.Icons.Rounded.StackedLineChart
                         else -> androidx.compose.material.icons.Icons.Rounded.Diamond
                     }, null, tint = K.accent)
