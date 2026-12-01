@@ -31,8 +31,6 @@ sealed interface Scr {
     data object Home : Scr
     data class Pair(val id: String) : Scr
     data class DebtS(val id: String) : Scr
-    data object Settings : Scr
-    data object Alarms : Scr
 }
 
 sealed interface Sheet {
@@ -58,6 +56,12 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var toast by mutableStateOf<String?>(null)
     var askNotif by mutableStateOf(false)
     var banner by mutableStateOf<String?>(null)
+    var tab by mutableStateOf("list") // list | conv | debts | alarms | menu
+    var locked by mutableStateOf(s.lock)
+    var hiddenAt = 0L
+    /** Etkinlik tarafından bağlanır: parmak izi / ekran kilidi sorar, başarılıysa çağırır */
+    var auth: ((() -> Unit) -> Unit)? = null
+    var bioError: () -> String? = { null }
     private var loop: Job? = null
     private var lastKeyErr = false
 
@@ -69,7 +73,12 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     val top: Scr get() = stack.last()
     fun go(x: Scr) { stack.add(x) }
-    fun back(): Boolean { if (sheet != null) { sheet = null; return true }; if (stack.size > 1) { stack.removeAt(stack.lastIndex); return true }; return false }
+    fun back(): Boolean {
+        if (sheet != null) { sheet = null; return true }
+        if (stack.size > 1) { stack.removeAt(stack.lastIndex); return true }
+        if (tab != "list") { tab = "list"; return true }
+        return false
+    }
     fun say(t: String) { toast = t }
 
     fun update(fn: (AppState) -> AppState) {
@@ -124,7 +133,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 delay(min * 60_000L)
             }
         }
-        s.pairs.forEach { loadSpark(it) }
     }
     fun stop() { loop?.cancel(); loop = null }
 

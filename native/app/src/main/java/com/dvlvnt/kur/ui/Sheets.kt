@@ -149,7 +149,7 @@ private fun CurList(sel: String, onPick: (String) -> Unit) {
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(if (c == sel) K.elev else K.surface).clickable { onPick(c) }.padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CurTile(c, code(c).take(4), 40.dp)
+                CurDot(c, 36.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(name, style = T.bodyB, color = if (c == sel) K.accent else K.text)

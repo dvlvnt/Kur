@@ -25,6 +25,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NotificationAdd
+import androidx.compose.material.icons.rounded.CandlestickChart
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.AreaChart
+import androidx.compose.foundation.border
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -76,75 +80,129 @@ fun TopBar(title: String, sub: String? = null, onBack: () -> Unit, actions: @Com
 }
 
 @Composable
+fun alarmLines(vm: Vm, target: String): List<ChartLine> {
+    val c = K.gold
+    return vm.s.alarms.filter { it.pair == target && it.active && it.type != "chg" }.map { a ->
+        ChartLine(a.value, when (a.type) { "up" -> "Alarm ▲"; "down" -> "Alarm ▼"; else -> "Alarm" }, c)
+    }
+}
+
+@Composable
+fun ChartControls(range: String, ranges: List<String>, type: String, onRange: (String) -> Unit, onType: (String) -> Unit) {
+    val tick = haptic()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+            ranges.forEach { r ->
+                val sel = r == range
+                Text(r, style = T.smallB, color = if (sel) K.text else K.sub,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (sel) K.elev else K.bg).clickable { tick(false); onRange(r) }.padding(horizontal = 11.dp, vertical = 7.dp))
+            }
+        }
+        Box(Modifier.width(1.dp).height(20.dp).background(K.hi))
+        listOf("candle" to Icons.Rounded.CandlestickChart, "line" to Icons.Rounded.ShowChart, "area" to Icons.Rounded.AreaChart).forEach { (id, ic) ->
+            IconBtn(ic, id, tint = if (type == id) K.accent else K.sub, size = 38.dp) { tick(false); onType(id) }
+        }
+    }
+}
+
+@Composable
 fun PairScreen(vm: Vm, id: String) {
     val p = vm.s.pairs.find { it.id == id } ?: CurPair(id, id.substringBefore('/'), id.substringAfter('/'))
     val q = vm.q[id]
     var range by rememberSaveable { mutableStateOf("1A") }
     var ser by remember { mutableStateOf(Series(emptyList())) }
+    var year by remember { mutableStateOf<List<Pt>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var scrub by remember { mutableStateOf<Pt?>(null) }
     val tick = haptic()
     LaunchedEffect(id, range) { loading = true; ser = vm.series(p, range); loading = false }
+    LaunchedEffect(id) { year = vm.series(p, "1Y").pts }
+    val lines = alarmLines(vm, id)
 
     Column(Modifier.fillMaxSize().background(K.bg).verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(K.head, K.bg)))) {
-            Column {
-                TopBar(pname(p), "${curName(p.b)} → ${curName(p.q)}", onBack = { vm.back() }) {
-                    IconBtn(Icons.Rounded.NotificationAdd, "Alarm kur") { tick(false); vm.sheet = Sheet.AlarmEdit(id, null) }
+        TopBar(sym(p), "${curName(p.b)} / ${curName(p.q)}", onBack = { vm.back() }) {
+            IconBtn(Icons.Rounded.NotificationAdd, "Alarm kur") { tick(false); vm.sheet = Sheet.AlarmEdit(id, null) }
+        }
+        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.Bottom) {
+            val sc = scrub
+            if (sc != null) Text(fmt(sc.v), style = T.hero, color = K.text, maxLines = 1)
+            else RollNumber(q?.v, T.hero)
+            Text(" ${code(p.q)}", style = T.smallB, color = K.sub, modifier = Modifier.padding(bottom = 7.dp))
+        }
+        Row(Modifier.padding(start = 16.dp, top = 2.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val sc = scrub
+            if (sc != null) Text(ptTime(sc.t, range), style = T.smallB, color = K.sub)
+            else if (q != null) {
+                val ch = q.change
+                if (ch != null && q.prev != null) {
+                    val d = q.v - q.prev
+                    Text("${if (d >= 0) "+" else "−"}${fmt(kotlin.math.abs(d))} (${pct(ch)})", style = T.bodyB, color = if (ch >= 0) K.up else K.down)
+                    Spacer(Modifier.width(10.dp))
                 }
-                Row(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CurTile(p.b, code(p.b).take(4), 56.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text("1 ${code(p.b)}", style = T.small, color = K.sub)
-                        val sc = scrub
-                        if (sc != null) Text(fmt(sc.v) + " ${code(p.q)}", style = T.hero, color = K.text, maxLines = 1)
-                        else RollNumber(q?.v, T.hero, suffix = " ${code(p.q)}")
-                    }
-                }
-                Row(Modifier.padding(start = 86.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val sc = scrub
-                    if (sc != null) Text(ptTime(sc.t, range), style = T.smallB, color = K.sub)
-                    else {
-                        ChangeText(q?.change, T.bodyB)
-                        if (q?.change != null) Text("  bugün", style = T.small, color = K.sub)
-                        if (q?.src == "ff") Text("Resmi günlük kur", style = T.small, color = K.sub)
-                    }
-                }
+                Box(Modifier.size(7.dp).clip(CircleShape).background(if (q.src == "ff") K.sub else K.up))
+                Spacer(Modifier.width(5.dp))
+                Text(if (q.src == "ff") "Resmi günlük kur" else "Canlı", style = T.small, color = K.sub)
             }
         }
-        Spacer(Modifier.height(16.dp))
-        LineChart(ser.pts, loading, ser.note) { scrub = it }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RANGES.forEach { r -> Chip(r.label, r.id == range) { tick(false); range = r.id } }
-        }
-        Stats(ser.pts, range)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(K.hi))
+        TvChart(ser.pts, loading, ser.note, range, vm.s.chart, lines) { scrub = it }
+        if (ser.note.isNotEmpty() && ser.pts.size >= 2) Text(ser.note, style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))
+        ChartControls(range, RANGES.map { it.id }, vm.s.chart, { range = it }) { t -> vm.update { it.copy(chart = t) } }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(K.hi))
+        Performance(year, q?.change)
+        Stats(ser.pts, range, q)
         AlarmSection(vm, id)
         SectionHead("Liste")
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Pill("Yukarı", primary = false, small = true) { vm.movePair(id, -1); tick(false) }
             Pill("Aşağı", primary = false, small = true) { vm.movePair(id, 1); tick(false) }
-            Pill("Listeden kaldır", primary = false, small = true) { vm.removePair(id); vm.back(); vm.say("${pname(p)} kaldırıldı") }
+            Pill("Listeden kaldır", primary = false, small = true) { vm.removePair(id); vm.back(); vm.say("${sym(p)} kaldırıldı") }
         }
         Spacer(Modifier.navigationBarsPadding().height(40.dp))
     }
 }
 
+/** TradingView "Performans" kutuları */
 @Composable
-private fun Stats(pts: List<Pt>, range: String) {
-    if (pts.size < 2) return
-    val lo = pts.minOf { it.v }; val hi = pts.maxOf { it.v }
-    val first = pts.first().v; val last = pts.last().v
-    val lbl = when (range) { "1G" -> "Bugün"; "1H" -> "Bu hafta"; "1A" -> "Son 1 ay"; "3A" -> "Son 3 ay"; "1Y" -> "Son 1 yıl"; else -> "Son 5 yıl" }
-    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).padding(vertical = 6.dp)) {
-        Text(lbl, style = T.h3, color = K.text, modifier = Modifier.padding(16.dp, 10.dp))
-        InfoRow("En düşük", fmt(lo))
-        InfoRow("En yüksek", fmt(hi))
-        InfoRow("Başlangıç", fmt(first))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Text("Değişim", style = T.body, color = K.sub, modifier = Modifier.weight(1f))
-            ChangeText((last - first) / first * 100, T.bodyB)
+private fun Performance(year: List<Pt>, day: Double?) {
+    SectionHead("Performans")
+    fun since(days: Long): Double? {
+        if (year.size < 2) return null
+        val t = System.currentTimeMillis() - days * 86_400_000L
+        val base = year.firstOrNull { it.t >= t } ?: return null
+        return (year.last().v - base.v) / base.v * 100
+    }
+    val items = listOf("1G" to day, "1H" to since(7), "1A" to since(30), "3A" to since(91), "6A" to since(182), "1Y" to since(365))
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { (l, v) ->
+                    val c = when { v == null -> K.elev; v >= 0 -> K.up.copy(alpha = 0.16f); else -> K.down.copy(alpha = 0.16f) }
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(c).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(v?.let { pct(it) } ?: "-", style = T.bodyB, color = when { v == null -> K.sub; v >= 0 -> K.up; else -> K.down })
+                        Text(l, style = T.tiny, color = K.sub)
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun Stats(pts: List<Pt>, range: String, q: com.dvlvnt.kur.data.Quote?) {
+    SectionHead("Önemli istatistikler")
+    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, K.hi, RoundedCornerShape(8.dp))) {
+        q?.prev?.let { InfoRow("Önceki kapanış", fmt(it)) }
+        if (pts.size >= 2) {
+            val lo = pts.minOf { it.v }; val hi = pts.maxOf { it.v }
+            InfoRow("$range aralığı", "${fmt(lo)} – ${fmt(hi)}")
+            InfoRow("$range başı", fmt(pts.first().v))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Text("$range değişim", style = T.body, color = K.sub, modifier = Modifier.weight(1f))
+                ChangeText((pts.last().v - pts.first().v) / pts.first().v * 100, T.bodyB)
+            }
+        }
+        q?.let { InfoRow("Kaynak", when (it.src) { "td" -> "Twelve Data"; "bn" -> "Binance"; else -> "Avrupa Merkez Bankası" }) }
     }
 }
 
@@ -183,7 +241,7 @@ fun AlarmRow(vm: Vm, a: Alarm, showTarget: Boolean = false) {
 @Composable
 fun AlarmsScreen(vm: Vm) {
     Column(Modifier.fillMaxSize().background(K.bg).verticalScroll(rememberScrollState())) {
-        TopBar("Alarmlar", "${vm.s.alarms.count { it.active }} açık", onBack = { vm.back() })
+        TabHeader("Alarmlar", "${vm.s.alarms.count { it.active }} açık")
         if (vm.s.alarms.isEmpty()) {
             Text("Henüz alarm yok. Bir kura ya da altın borcuna girip zil düğmesine dokun.", style = T.body, color = K.sub, modifier = Modifier.padding(16.dp))
         }

@@ -103,12 +103,14 @@ private val TILE = mapOf(
     "ETH" to (0xFF3C3C8C to 0xFF7B7BE0),
 )
 
+fun tileColors(c: String): kotlin.Pair<Long, Long> = TILE[c] ?: run {
+    val h = (c.hashCode() and 0xFFFFFF)
+    (0xFF000000 or (h and 0x5F5F5F).toLong()) to (0xFF000000 or ((h and 0x7F7F7F) + 0x404040).toLong())
+}
+
 @Composable
 fun CurTile(c: String, label: String, size: Dp = 48.dp, radius: Dp = 4.dp) {
-    val (a, b) = TILE[c] ?: run {
-        val h = (c.hashCode() and 0xFFFFFF)
-        (0xFF000000 or (h and 0x5F5F5F).toLong()) to (0xFF000000 or ((h and 0x7F7F7F) + 0x404040).toLong())
-    }
+    val (a, b) = tileColors(c)
     val night = K.night
     Box(
         Modifier.size(size).clip(RoundedCornerShape(radius))
@@ -137,8 +139,8 @@ fun Pill(text: String, modifier: Modifier = Modifier, primary: Boolean = true, s
     val bg = if (primary) K.accent else Color.Transparent
     val fg = if (primary) K.onAccent else K.text
     Box(
-        modifier.clip(CircleShape)
-            .then(if (primary) Modifier.background(if (enabled) bg else K.hi) else Modifier.border(1.dp, K.sub.copy(alpha = 0.6f), CircleShape))
+        modifier.clip(K.pill)
+            .then(if (primary) Modifier.background(if (enabled) bg else K.hi) else Modifier.border(1.dp, K.hi, K.pill))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = if (small) 16.dp else 28.dp, vertical = if (small) 8.dp else 14.dp),
         contentAlignment = Alignment.Center,
@@ -150,10 +152,10 @@ fun Pill(text: String, modifier: Modifier = Modifier, primary: Boolean = true, s
 @Composable
 fun Chip(text: String, sel: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.clip(CircleShape).background(if (sel) K.accent else K.elev).clickable(onClick = onClick)
+        modifier.clip(K.pill).background(if (sel) K.accent.copy(alpha = if (K.pill == CircleShape) 1f else 0.18f) else K.elev).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = T.smallB, color = if (sel) K.onAccent else K.text, maxLines = 1) }
+    ) { Text(text, style = T.smallB, color = if (sel) (if (K.pill == CircleShape) K.onAccent else K.accent) else K.text, maxLines = 1) }
 }
 
 @Composable

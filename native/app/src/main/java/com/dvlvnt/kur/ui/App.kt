@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,13 +67,12 @@ fun App(vm: Vm) {
                         Scr.Home -> HomeScreen(vm)
                         is Scr.Pair -> PairScreen(vm, scr.id)
                         is Scr.DebtS -> DebtScreen(vm, scr.id)
-                        Scr.Settings -> SettingsScreen(vm)
-                        Scr.Alarms -> AlarmsScreen(vm)
                     }
                 }
                 Banner(vm)
                 Toast(vm)
                 SheetHost(vm)
+                if (vm.locked) LockScreen(vm)
             }
         }
     }
@@ -96,5 +97,19 @@ private fun Banner(vm: Vm) {
         AnimatedVisibility(b != null, enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
             Text(b ?: "", style = T.bodyB, color = K.onAccent, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.accent).clickable { vm.banner = null }.padding(16.dp, 14.dp))
         }
+    }
+}
+
+@Composable
+private fun LockScreen(vm: Vm) {
+    LaunchedEffect(Unit) { vm.auth?.invoke { vm.locked = false } }
+    androidx.compose.foundation.layout.Column(
+        Modifier.fillMaxSize().background(K.bg).clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {},
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.Fingerprint, null, tint = K.accent, modifier = Modifier.padding(bottom = 16.dp).size(64.dp))
+        Text("Kur kilitli", style = T.h1, color = K.text)
+        Text("Açmak için parmak izini kullan", style = T.body, color = K.sub, modifier = Modifier.padding(top = 6.dp, bottom = 24.dp))
+        Pill("Kilidi aç") { vm.auth?.invoke { vm.locked = false } }
     }
 }

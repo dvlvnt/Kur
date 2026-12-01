@@ -63,7 +63,7 @@ fun DebtScreen(vm: Vm, id: String) {
     val pts = remember(ser, rem, prem) { ser.pts.map { Pt(it.t, it.v * rem * prem) } }
 
     Column(Modifier.fillMaxSize().background(K.bg).verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(K.gold.copy(alpha = if (K.night) 0.18f else 0.35f), K.bg)))) {
+        Box(Modifier.fillMaxWidth().background(K.bg)) {
             Column {
                 TopBar(d.title(), "${amountTxt(d.qty ?: 0.0, d.unit, d.karat)} · ${dateTxt(d.date)}", onBack = { vm.back() }) {
                     if (!paid) IconBtn(Icons.Rounded.NotificationAdd, "Alarm kur") { tick(false); vm.sheet = Sheet.AlarmEdit("debt:$id", null) }
@@ -71,7 +71,7 @@ fun DebtScreen(vm: Vm, id: String) {
                 }
                 Column(Modifier.padding(16.dp, 12.dp)) {
                     if (paid) {
-                        Text("Ödendi", style = T.hero, color = K.accent)
+                        Text("Ödendi", style = T.hero, color = K.up)
                         Text("Borç kapandı", style = T.body, color = K.sub)
                     } else {
                         val sc = scrub
@@ -92,10 +92,12 @@ fun DebtScreen(vm: Vm, id: String) {
                 TwoBox(Modifier.weight(1f), "Saf altın fiyatıyla", g?.let { tl(rem * it) } ?: "-", "has altın × ${d.k()} ayar", false)
             }
             Spacer(Modifier.height(16.dp))
-            LineChart(pts, loading, ser.note, height = 180.dp) { scrub = it }
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("1H", "1A", "3A", "1Y").forEach { r -> Chip(r, r == range) { tick(false); range = r } }
-            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(K.hi))
+            TvChart(pts, loading, ser.note, range, vm.s.chart, alarmLines(vm, "debt:$id"), height = 280.dp, decimals = 0) { scrub = it }
+            if (ser.note.isNotEmpty() && pts.size >= 2) Text(ser.note, style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))
+            ChartControls(range, listOf("1H", "1A", "3A", "1Y", "5Y"), vm.s.chart, { range = it }) { t -> vm.update { it.copy(chart = t) } }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(K.hi))
+            Spacer(Modifier.height(12.dp))
         }
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).padding(vertical = 6.dp)) {
             InfoRow("Kalan saf altın", "${fmt(rem, 3)} gr")

@@ -104,7 +104,9 @@ data class Peak(val hi: Double = 0.0, val at: Long = 0)
 @Serializable
 data class AppState(
     val key: String = "",
-    val theme: String = "spot", // spot | gece
+    val theme: String = "tv", // tv | spot | gece
+    val chart: String = "candle", // candle | line | area
+    val v3: Boolean = false,
     val every: Int = 1,
     val haptic: Boolean = true,
     val summary: Summary = Summary(),

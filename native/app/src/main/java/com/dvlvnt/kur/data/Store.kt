@@ -52,7 +52,8 @@ class Store(ctx: Context) {
 
     private fun decode(raw: String): AppState? = runCatching {
         var s = JSON.decodeFromString(AppState.serializer(), raw)
-        if (s.theme != "gece") s = s.copy(theme = "spot")
+        if (!s.v3) s = s.copy(theme = if (s.theme == "gece") "gece" else "tv", v3 = true)
+        if (s.theme !in setOf("tv", "spot", "gece")) s = s.copy(theme = "tv")
         if (s.pairs.isEmpty()) s = s.copy(pairs = DEFAULT_PAIRS)
         s
     }.getOrNull()

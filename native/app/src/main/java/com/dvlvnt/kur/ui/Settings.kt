@@ -60,12 +60,22 @@ fun SettingsScreen(vm: Vm) {
     }
 
     Column(Modifier.fillMaxSize().background(K.bg).verticalScroll(rememberScrollState())) {
-        TopBar("Ayarlar", onBack = { vm.back() })
+        TabHeader("Menü")
 
         SectionHead("Görünüm")
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ThemeCard(Modifier.weight(1f), "Spotify", "Koyu gri, yeşil", SpotifyColors, s.theme != "gece") { tick(false); vm.update { it.copy(theme = "spot") } }
+            ThemeCard(Modifier.weight(1f), "TradingView", "Lacivert, mavi", TvColors, s.theme == "tv") { tick(false); vm.update { it.copy(theme = "tv") } }
+            ThemeCard(Modifier.weight(1f), "Spotify", "Koyu gri, yeşil", SpotifyColors, s.theme == "spot") { tick(false); vm.update { it.copy(theme = "spot") } }
             ThemeCard(Modifier.weight(1f), "Gece", "Loş, göz yormaz", GeceColors, s.theme == "gece") { tick(false); vm.update { it.copy(theme = "gece") } }
+        }
+
+        SectionHead("Güvenlik")
+        SwitchRow("Parmak iziyle kilit", "Açılışta ve 1 dakikadan uzun arka planda kalınca parmak izi ya da ekran kilidi sorar", s.lock) { on ->
+            if (on) {
+                val err = vm.bioError()
+                if (err != null) vm.say(err)
+                else vm.auth?.invoke { vm.update { it.copy(lock = true) }; vm.say("Kilit açıldı") }
+            } else vm.auth?.invoke { vm.update { it.copy(lock = false) }; vm.say("Kilit kapatıldı") }
         }
 
         SectionHead("Canlı kur")
@@ -121,13 +131,13 @@ private fun ThemeCard(m: Modifier, name: String, sub: String, c: KurColors, sel:
     Column(
         m.clip(RoundedCornerShape(8.dp)).background(c.surface)
             .then(if (sel) Modifier.border(2.dp, c.accent, RoundedCornerShape(8.dp)) else Modifier)
-            .clickable(onClick = onClick).padding(12.dp),
+            .clickable(onClick = onClick).padding(10.dp),
     ) {
         Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(c.head, c.bg)))) {
-            Box(Modifier.align(Alignment.BottomStart).padding(10.dp).size(22.dp).clip(CircleShape).background(c.accent))
-            Text("12,34", style = T.h3, color = c.text, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp))
+            Box(Modifier.align(Alignment.BottomStart).padding(10.dp).size(width = 30.dp, height = 12.dp).clip(c.pill).background(c.accent))
+            Text("12,34", style = T.h3, color = c.up, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp))
         }
-        Text(name, style = T.bodyB, color = c.text, modifier = Modifier.padding(top = 10.dp))
+        Text(name, style = T.smallB, color = c.text, modifier = Modifier.padding(top = 10.dp), maxLines = 1)
         Text(sub, style = T.small, color = c.sub)
     }
 }
