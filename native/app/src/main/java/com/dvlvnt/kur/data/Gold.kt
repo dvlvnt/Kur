@@ -1,5 +1,6 @@
 package com.dvlvnt.kur.data
 
+import kotlin.math.abs
 import kotlin.math.max
 
 // Altın hesapları: ayar saflığı, çeyrek/yarım/tam, kalan borç, kuyumcu farkı
@@ -51,4 +52,11 @@ fun Debt.valueTl(q: Map<String, Quote>): Double? {
 
 /** Borcun asıl miktarı: "50 gr 22 ayar", "1.200 EUR" */
 fun Debt.amount(): String = if (cur != null) "${fmt(qty ?: 0.0, if ((qty ?: 0.0) % 1.0 == 0.0) 0 else 2)} ${code(cur)}" else amountTxt(qty ?: 0.0, unit, karat)
-fun Debt.remTxt(): String = if (cur != null) "${fmt(remaining(), 2)} ${code(cur)}" else "${fmt(remaining(), 2)} gr saf"
+/** Kalan, borcun alındığı birimde: "31,25 gr 22 ayar" ya da "4 çeyrek" */
+fun Debt.remOwnTxt(): String {
+    if (cur != null) return "${fmt(remaining(), 2)} ${code(cur)}"
+    val r = remaining()
+    return if (unit == "g") "${fmt(r / (KARAT[karat] ?: 0.916), 2)} gr $karat ayar"
+    else { val u = UNITS[unit] ?: UNITS["g"]!!; val n = r / (u.g * (KARAT[u.k] ?: 0.916)); "${fmt(n, if (abs(n - Math.round(n)) < 0.005) 0 else 2)} ${u.short}" }
+}
+fun Debt.remTxt(): String = if (cur != null) remOwnTxt() else if (unit == "g" && karat == 24) "${fmt(remaining(), 2)} gr saf" else "${remOwnTxt()} (${fmt(remaining(), 2)} gr saf)"

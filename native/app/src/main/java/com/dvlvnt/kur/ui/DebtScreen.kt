@@ -50,6 +50,7 @@ import com.dvlvnt.kur.data.isGold
 import com.dvlvnt.kur.data.ratePair
 import com.dvlvnt.kur.data.amount
 import com.dvlvnt.kur.data.remTxt
+import com.dvlvnt.kur.data.remOwnTxt
 import com.dvlvnt.kur.data.code
 import com.dvlvnt.kur.data.has0
 import com.dvlvnt.kur.data.grams
@@ -126,6 +127,7 @@ fun DebtScreen(vm: Vm, id: String) {
         }
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).padding(vertical = 6.dp)) {
             if (gold) {
+                InfoRow("Kalan", d.remOwnTxt())
                 InfoRow("Kalan saf altın", "${fmt(rem, 3)} gr")
                 if (g != null) {
                     InfoRow("Gram saf altın", tl2(g))
@@ -242,7 +244,7 @@ private fun shareDebt(ctx: android.content.Context, d: com.dvlvnt.kur.data.Debt,
     val lines = mutableListOf(d.title())
     lines += "Alınan: ${d.amount()} (${dateTxt(d.date)})"
     d.recv?.let { lines += "Gönderilen para: ${tl(it)}" }
-    if (d.payments.isNotEmpty()) lines += "Ödenen: ${d.payments.size} ödeme"
+    lines += if (d.payments.isNotEmpty()) "Ödenen: ${d.payments.size} ödeme" else "Ödeme: henüz yok"
     lines += "Kalan: ${d.remTxt()}"
     now?.let { lines += "Bugünkü değeri: ${tl(it)}" + (if (d.isGold) " (kuyumcu fiyatıyla)" else "") }
     val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, lines.joinToString("\n"))

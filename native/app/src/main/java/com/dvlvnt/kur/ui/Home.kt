@@ -67,6 +67,7 @@ import com.dvlvnt.kur.data.isGold
 import com.dvlvnt.kur.data.has0
 import com.dvlvnt.kur.data.amount
 import com.dvlvnt.kur.data.remTxt
+import com.dvlvnt.kur.data.remOwnTxt
 
 /** TradingView'deki gibi sembol: "EURTRY" yerine okunur "EUR/TL" */
 fun sym(p: CurPair) = "${code(p.b)}/${code(p.q)}"
@@ -350,7 +351,7 @@ private fun DebtRow(vm: Vm, d: Debt) {
                 if (rem < 0.005) Text("Ödendi", style = T.bodyB, color = K.up)
                 else {
                     RollNumber(d.valueTl(vm.q), T.num, decimals = 0, suffix = " TL")
-                    Text(d.remTxt(), style = T.small, color = K.sub)
+                    Text(d.remOwnTxt(), style = T.small, color = K.sub)
                 }
             }
         }
