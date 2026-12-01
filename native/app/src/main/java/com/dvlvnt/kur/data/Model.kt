@@ -15,6 +15,7 @@ data class Alarm(
     val value: Double = 0.0,
     val repeat: Boolean = false,
     val active: Boolean = true,
+    val name: String? = null,
 )
 
 @Serializable
@@ -42,7 +43,7 @@ data class Weekly(val on: Boolean = true)
 data class Payment(
     val id: String,
     val date: String,
-    val kind: String = "gold", // gold | tl
+    val kind: String = "gold", // gold | tl | cur
     val qty: Double? = null,
     val unit: String = "g",
     val karat: Int = 22,
@@ -67,6 +68,7 @@ data class Debt(
     val payments: List<Payment> = emptyList(),
     val prem: Double? = null,
     val plan: Plan? = null,
+    val cur: String? = null, // null: altın borcu; "EUR", "USD", "TRY"…: para borcu
 )
 
 @Serializable

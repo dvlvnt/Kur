@@ -28,10 +28,27 @@ fun amountTxt(qty: Double, unit: String, karat: Int): String {
     return if (unit == "g") "$q gr $karat ayar" else "$q ${UNITS[unit]?.short ?: unit}"
 }
 
-fun Debt.has0(): Double = hasGrams(qty ?: 0.0, unit, karat)
+val Debt.isGold: Boolean get() = cur == null
+fun Debt.has0(): Double = if (cur != null) (qty ?: 0.0) else hasGrams(qty ?: 0.0, unit, karat)
 fun Debt.remaining(): Double = max(0.0, has0() - payments.sumOf { it.has })
 fun Debt.premPct(): Double = prem ?: PREM_DEF
 fun Debt.premOf(): Double = 1 + premPct() / 100
 fun Debt.grams(): Double = if (unit == "g") (qty ?: 0.0) else (qty ?: 0.0) * (UNITS[unit]?.g ?: 1.0)
 fun Debt.k(): Int = if (unit == "g") karat else 22
-fun Debt.title(): String = who?.takeIf { it.isNotBlank() } ?: "Altın borcu"
+fun Debt.title(): String = who?.takeIf { it.isNotBlank() } ?: if (cur == null) "Altın borcu" else "${code(cur)} borcu"
+
+/** Para borcunun TL'ye çevrileceği kur çifti */
+fun Debt.ratePair(): CurPair? = if (cur == null || cur == "TRY") null else CurPair("$cur/TRY", cur, "TRY")
+
+/** Borcun bugünkü TL karşılığı (altında kuyumcu farkı dahil) */
+fun Debt.valueTl(q: Map<String, Quote>): Double? {
+    val rem = remaining()
+    if (cur == null) { val g = q[GOLD.id]?.v ?: return null; return rem * g * premOf() }
+    if (cur == "TRY") return rem
+    val r = q["$cur/TRY"]?.v ?: return null
+    return rem * r
+}
+
+/** Borcun asıl miktarı: "50 gr 22 ayar", "1.200 EUR" */
+fun Debt.amount(): String = if (cur != null) "${fmt(qty ?: 0.0, if ((qty ?: 0.0) % 1.0 == 0.0) 0 else 2)} ${code(cur)}" else amountTxt(qty ?: 0.0, unit, karat)
+fun Debt.remTxt(): String = if (cur != null) "${fmt(remaining(), 2)} ${code(cur)}" else "${fmt(remaining(), 2)} gr saf"

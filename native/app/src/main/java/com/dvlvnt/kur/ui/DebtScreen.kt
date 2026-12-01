@@ -44,6 +44,11 @@ import com.dvlvnt.kur.data.premOf
 import com.dvlvnt.kur.data.premPct
 import com.dvlvnt.kur.data.remaining
 import com.dvlvnt.kur.data.title
+import com.dvlvnt.kur.data.isGold
+import com.dvlvnt.kur.data.ratePair
+import com.dvlvnt.kur.data.amount
+import com.dvlvnt.kur.data.remTxt
+import com.dvlvnt.kur.data.code
 import com.dvlvnt.kur.data.tl
 import kotlinx.coroutines.delay
 
@@ -53,19 +58,23 @@ fun DebtScreen(vm: Vm, id: String) {
     if (d == null) { LaunchedEffect(Unit) { vm.back() }; return }
     val g = vm.q[GOLD.id]?.v
     val rem = d.remaining(); val paid = rem < 0.005
-    val prem = d.premOf()
+    val gold = d.isGold
+    val prem = if (gold) d.premOf() else 1.0
+    val cpair = if (gold) GOLD else d.ratePair()
+    val rate = if (gold) g else if (d.cur == "TRY") 1.0 else vm.q[cpair?.id]?.v
+    val unitS = if (gold) "gr" else code(d.cur!!)
     var range by rememberSaveable { mutableStateOf("1A") }
     var ser by remember { mutableStateOf(Series(emptyList())) }
     var loading by remember { mutableStateOf(true) }
     var scrub by remember { mutableStateOf<Pt?>(null) }
     val tick = haptic()
-    LaunchedEffect(range) { loading = true; ser = vm.series(GOLD, range); loading = false }
+    LaunchedEffect(range) { loading = true; ser = cpair?.let { vm.series(it, range) } ?: Series(emptyList(), "TL borcunun değeri değişmez"); loading = false }
     val pts = remember(ser, rem, prem) { ser.pts.map { Pt(it.t, it.v * rem * prem) } }
 
     Column(Modifier.fillMaxSize().background(K.bg).verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().background(K.bg)) {
             Column {
-                TopBar(d.title(), "${amountTxt(d.qty ?: 0.0, d.unit, d.karat)} · ${dateTxt(d.date)}", onBack = { vm.back() }) {
+                TopBar(d.title(), "${d.amount()} · ${dateTxt(d.date)}", onBack = { vm.back() }) {
                     if (!paid) IconBtn(Icons.Rounded.NotificationAdd, "Alarm kur") { tick(false); vm.sheet = Sheet.AlarmEdit("debt:$id", null) }
                     IconBtn(Icons.Rounded.Edit, "Düzenle") { tick(false); vm.sheet = Sheet.DebtEdit(id) }
                 }
@@ -79,18 +88,20 @@ fun DebtScreen(vm: Vm, id: String) {
                             Text(fmt(sc.v, 0) + " TL", style = T.hero, color = K.text)
                             Text(ptTime(sc.t, range), style = T.smallB, color = K.sub)
                         } else {
-                            RollNumber(g?.let { rem * it * prem }, T.hero, decimals = 0, suffix = " TL")
-                            Text("Kuyumcu fiyatıyla bugün ödemen gereken yaklaşık tutar", style = T.body, color = K.sub)
+                            RollNumber(rate?.let { rem * it * prem }, T.hero, decimals = 0, suffix = " TL")
+                            Text(if (gold) "Kuyumcu fiyatıyla bugün ödemen gereken yaklaşık tutar" else "Kalan ${d.remTxt()}, bugünkü kurla TL karşılığı", style = T.body, color = K.sub)
                         }
                     }
                 }
             }
         }
-        if (!paid) {
+        if (!paid && gold) {
             Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TwoBox(Modifier.weight(1f), "Kuyumcu fiyatıyla", g?.let { tl(rem * it * prem) } ?: "-", "işçilik dahil, +%${fmt(d.premPct(), 1)}", true)
                 TwoBox(Modifier.weight(1f), "Saf altın fiyatıyla", g?.let { tl(rem * it) } ?: "-", "has altın × ${d.k()} ayar", false)
             }
+        }
+        if (!paid && cpair != null) {
             Spacer(Modifier.height(16.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(K.hi))
             TvChart(pts, loading, ser.note, range, vm.s.chart, alarmLines(vm, "debt:$id"), height = 280.dp, decimals = 0) { scrub = it }
@@ -100,12 +111,18 @@ fun DebtScreen(vm: Vm, id: String) {
             Spacer(Modifier.height(12.dp))
         }
         Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).padding(vertical = 6.dp)) {
-            InfoRow("Kalan saf altın", "${fmt(rem, 3)} gr")
-            if (g != null) {
-                InfoRow("Gram saf altın", tl2(g))
-                InfoRow("Gram, kuyumcu fiyatıyla", tl2(g * prem))
+            if (gold) {
+                InfoRow("Kalan saf altın", "${fmt(rem, 3)} gr")
+                if (g != null) {
+                    InfoRow("Gram saf altın", tl2(g))
+                    InfoRow("Gram, kuyumcu fiyatıyla", tl2(g * prem))
+                }
+                InfoRow("Kuyumcu farkı", "%${fmt(d.premPct(), 1)}", "Değiştir") { vm.sheet = Sheet.Prem(id) }
+            } else {
+                InfoRow("Kalan", d.remTxt())
+                InfoRow("Ödenen", "${fmt(d.payments.sumOf { it.has }, 2)} $unitS")
+                if (d.cur != "TRY" && rate != null) InfoRow("1 $unitS", tl2(rate))
             }
-            InfoRow("Kuyumcu farkı", "%${fmt(d.premPct(), 1)}", "Değiştir") { vm.sheet = Sheet.Prem(id) }
             d.recv?.let { InfoRow("Borç alınırken", tl(it)) }
         }
         if (!paid) AlarmSection(vm, "debt:$id")
@@ -116,10 +133,10 @@ fun DebtScreen(vm: Vm, id: String) {
             LaunchedEffect(sure) { if (sure) { delay(2500); sure = false } }
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (p.kind == "gold") amountTxt(p.qty ?: 0.0, p.unit, p.karat) else tl(p.tl ?: 0.0), style = T.bodyB, color = K.text)
-                    Text(dateTxt(p.date) + (if (p.kind == "tl" && p.price != null) " · gram ${tl(p.price)}" else ""), style = T.small, color = K.sub)
+                    Text(when (p.kind) { "gold" -> amountTxt(p.qty ?: 0.0, p.unit, p.karat); "cur" -> "${fmt(p.qty ?: 0.0, 2)} $unitS"; else -> tl(p.tl ?: 0.0) }, style = T.bodyB, color = K.text)
+                    Text(dateTxt(p.date) + (if (p.kind == "tl" && p.price != null && d.cur != "TRY") (if (gold) " · gram ${tl(p.price)}" else " · kur ${fmt(p.price)}") else ""), style = T.small, color = K.sub)
                 }
-                Text("−${fmt(p.has, 3)} gr", style = T.bodyB, color = K.up)
+                Text("−${fmt(p.has, if (gold) 3 else 2)} $unitS", style = T.bodyB, color = K.up)
                 IconBtn(Icons.Rounded.Delete, "Sil", tint = if (sure) K.down else K.sub) {
                     if (!sure) { sure = true; tick(true); vm.say("Silmek için tekrar dokun") }
                     else vm.update { st -> st.copy(debts = st.debts.map { x -> if (x.id == id) x.copy(payments = x.payments.filter { it.id != p.id }) else x }) }
@@ -128,7 +145,7 @@ fun DebtScreen(vm: Vm, id: String) {
         }
         if (!paid) Box(Modifier.padding(16.dp)) { Pill("Ödeme ekle") { vm.sheet = Sheet.Pay(id) } }
         d.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = T.body, color = K.sub, modifier = Modifier.padding(16.dp)) }
-        Text(
+        if (gold) Text(
             "Büyük rakam saf altın fiyatına kuyumcu farkı (%${fmt(d.premPct(), 1)}) eklenerek hesaplanır. Alarmlar ve grafik de bu rakamla çalışır. Kuyumcunun bugünkü 22 ayar satış fiyatına göre farkı \"Değiştir\"den ayarlayabilirsin.",
             style = T.small, color = K.sub, modifier = Modifier.padding(16.dp),
         )

@@ -28,7 +28,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.NotificationsNone
-import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Icon
@@ -60,6 +60,11 @@ import com.dvlvnt.kur.data.parseNum
 import com.dvlvnt.kur.data.premOf
 import com.dvlvnt.kur.data.remaining
 import com.dvlvnt.kur.data.title
+import com.dvlvnt.kur.data.valueTl
+import com.dvlvnt.kur.data.isGold
+import com.dvlvnt.kur.data.has0
+import com.dvlvnt.kur.data.amount
+import com.dvlvnt.kur.data.remTxt
 
 /** TradingView'deki gibi sembol: "EURTRY" yerine okunur "EUR/TL" */
 fun sym(p: CurPair) = "${code(p.b)}/${code(p.q)}"
@@ -90,7 +95,7 @@ private fun BottomNav(vm: Vm) {
             listOf(
                 Triple("list", "Liste", Icons.Rounded.ShowChart),
                 Triple("conv", "Çevir", Icons.Rounded.CurrencyExchange),
-                Triple("debts", "Borçlar", Icons.Rounded.Savings),
+                Triple("debts", "Borç", Icons.Rounded.AccountBalanceWallet),
                 Triple("alarms", "Alarmlar", Icons.Rounded.NotificationsNone),
                 Triple("menu", "Menü", Icons.Rounded.Menu),
             ).forEach { (id, label, icon) ->
@@ -124,32 +129,15 @@ fun TabHeader(title: String, sub: String? = null, actions: @Composable () -> Uni
     }
 }
 
-/** Yuvarlak para simgesi (iki para iç içe: TradingView'deki gibi) */
-@Composable
-fun CurDot(c: String, size: Dp = 28.dp) {
-    val (a, b) = tileColors(c)
-    Box(
-        Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(Color(a), Color(b)))).border(1.5.dp, K.bg, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        val t = when (c) { "XAUG" -> "Au"; "XAGG" -> "Ag"; "TRY" -> "TL"; "BTC" -> "B"; else -> c.take(2) }
-        Text(t, style = T.tiny.copy(fontSize = (size.value * 0.34f).sp), color = Color.White, maxLines = 1)
-    }
-}
-
-@Composable
-fun PairIcon(p: CurPair, size: Dp = 30.dp) {
-    Box(Modifier.size(size * 1.45f, size)) {
-        Box(Modifier.align(Alignment.CenterEnd)) { CurDot(p.q, size * 0.8f) }
-        Box(Modifier.align(Alignment.CenterStart)) { CurDot(p.b, size) }
-    }
-}
-
 /* ---------- izleme listesi ---------- */
 @Composable
 private fun Watchlist(vm: Vm) {
     val s = vm.s
     val tick = haptic()
+    var filter by remember { mutableStateOf("all") }
+    fun kind(p: CurPair) = when { p.b in setOf("XAUG", "XAGG") || p.q in setOf("XAUG", "XAGG") -> "gold"; p.b in setOf("BTC", "ETH") || p.q in setOf("BTC", "ETH") -> "crypto"; else -> "fx" }
+    val kinds = s.pairs.map { kind(it) }.toSet()
+    val shown = if (filter == "all") s.pairs else s.pairs.filter { kind(it) == filter }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             TabHeader("İzleme listesi") {
@@ -160,14 +148,19 @@ private fun Watchlist(vm: Vm) {
                 Spacer(Modifier.width(6.dp))
                 Text(vm.status, style = T.small, color = K.sub)
             }
+            if (kinds.size > 1) Row(Modifier.padding(start = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                (listOf("all" to "Tümü") + listOf("fx" to "Döviz", "gold" to "Altın", "crypto" to "Kripto").filter { it.first in kinds }).forEach { (id, l) ->
+                    Chip(l, filter == id) { tick(false); filter = id }
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                 Text("Sembol", style = T.tiny, color = K.sub, modifier = Modifier.weight(1f))
                 Text("Son", style = T.tiny, color = K.sub, modifier = Modifier.width(100.dp), textAlign = TextAlign.End)
-                Text("Değ%", style = T.tiny, color = K.sub, modifier = Modifier.width(74.dp), textAlign = TextAlign.End)
+                Text("Değ%", style = T.tiny, color = K.sub, modifier = Modifier.width(74.dp).padding(end = 18.dp), textAlign = TextAlign.End)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(K.hi))
         }
-        items(s.pairs, key = { it.id }) { p -> WatchRow(vm, p) }
+        items(shown, key = { it.id }) { p -> WatchRow(vm, p) }
         item {
             Row(
                 Modifier.fillMaxWidth().clickable { vm.sheet = Sheet.AddPair }.padding(16.dp),
@@ -188,7 +181,7 @@ private fun WatchRow(vm: Vm, p: CurPair) {
     val ch = q?.change
     Column(Modifier.fillMaxWidth().clickable { tick(false); vm.go(Scr.Pair(p.id)) }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            PairIcon(p, 26.dp)
+            FlagPair(p.b, p.q, 28.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(sym(p), style = T.bodyB, color = K.text, maxLines = 1)
@@ -196,7 +189,11 @@ private fun WatchRow(vm: Vm, p: CurPair) {
             }
             Box(Modifier.width(100.dp), contentAlignment = Alignment.CenterEnd) { RollNumber(q?.v, T.num) }
             Box(Modifier.width(74.dp), contentAlignment = Alignment.CenterEnd) {
-                if (ch != null) Text(com.dvlvnt.kur.data.pct(ch).replace("+%", "+").replace("−%", "−") + "%", style = T.num, color = if (ch >= 0) K.up else K.down, maxLines = 1)
+                if (ch != null) Text(
+                    (if (ch >= 0) "+" else "−") + fmt(kotlin.math.abs(ch), 2) + "%", style = T.smallB.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = Color.White, maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(66.dp).clip(RoundedCornerShape(5.dp)).background(if (ch >= 0) K.up else K.down).padding(vertical = 5.dp),
+                )
                 else Text("-", style = T.num, color = K.sub)
             }
         }
@@ -257,56 +254,71 @@ private fun InfoRowPlain(a: String, b: String) {
 @Composable
 private fun CurButton(c: String, onClick: () -> Unit) {
     Row(Modifier.clip(RoundedCornerShape(6.dp)).background(K.elev).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        CurDot(c, 24.dp)
+        Flag(c, 24.dp)
         Spacer(Modifier.width(8.dp))
         Text(code(c), style = T.bodyB, color = K.text, modifier = Modifier.width(46.dp), maxLines = 1)
     }
 }
 
-/* ---------- altın borçları ---------- */
+/* ---------- borçlar ---------- */
 @Composable
 private fun DebtsTab(vm: Vm) {
     val s = vm.s
     val g = vm.q[GOLD.id]?.v
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        TabHeader("Altın borçları", g?.let { "Gram altın ${fmt(it, 2)} TL" }) {
+        TabHeader("Borçlar", g?.let { "Gram altın ${fmt(it, 2)} TL" }) {
             IconBtn(Icons.Rounded.Add, "Borç ekle") { vm.sheet = Sheet.DebtEdit(null) }
         }
         if (s.debts.isEmpty()) {
-            Text("Altın olarak aldığın borcu ekle. Bugünkü TL karşılığını kuyumcu fiyatıyla hesaplarım.", style = T.body, color = K.sub, modifier = Modifier.padding(16.dp))
-            Box(Modifier.padding(16.dp)) { Pill("Altın borcu ekle") { vm.sheet = Sheet.DebtEdit(null) } }
+            Text("Altın, Euro, Dolar ya da TL olarak aldığın borcu ekle. Bugünkü TL karşılığını hesaplarım.", style = T.body, color = K.sub, modifier = Modifier.padding(16.dp))
+            Box(Modifier.padding(16.dp)) { Pill("Borç ekle") { vm.sheet = Sheet.DebtEdit(null) } }
         } else {
-            val total = if (g != null) s.debts.sumOf { it.remaining() * g * it.premOf() } else null
-            Column(Modifier.padding(16.dp, 8.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).border(1.dp, K.hi, RoundedCornerShape(8.dp)).padding(16.dp)) {
-                Text("Toplam kalan, kuyumcu fiyatıyla", style = T.small, color = K.sub)
+            val open = s.debts.filter { it.remaining() >= 0.005 }
+            val vals = open.map { it.valueTl(vm.q) }
+            val total = if (vals.all { it != null }) vals.sumOf { it!! } else null
+            val allGold = s.debts.all { it.isGold }
+            val start = s.debts.sumOf { it.has0() }.takeIf { allGold && it > 0 }
+            val paidRatio = start?.let { 1 - s.debts.sumOf { d -> d.remaining() } / it }
+            Column(
+                Modifier.padding(16.dp, 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(Brush.linearGradient(listOf(if (allGold) K.gold.copy(alpha = 0.16f) else K.accent.copy(alpha = 0.14f), K.surface)))
+                    .border(1.dp, if (allGold) K.gold.copy(alpha = 0.25f) else K.hi, RoundedCornerShape(10.dp)).padding(16.dp),
+            ) {
+                Text("Kalan borç, bugünkü TL karşılığı", style = T.smallB, color = if (allGold) K.gold else K.sub)
                 RollNumber(total, T.hero, decimals = 0, suffix = " TL")
+                Text("${open.size} açık borç" + (if (s.debts.size > open.size) " · ${s.debts.size - open.size} ödendi" else ""), style = T.small, color = K.sub)
+                if (paidRatio != null) {
+                    Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(K.elev)) {
+                        Box(Modifier.fillMaxWidth(paidRatio.toFloat().coerceIn(0f, 1f)).height(6.dp).background(Brush.horizontalGradient(listOf(Color(0xFF9C6A0E), K.gold))))
+                    }
+                    Text("%${fmt(paidRatio * 100, 0)} ödendi", style = T.small, color = K.sub, modifier = Modifier.padding(top = 6.dp))
+                }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(K.hi))
-            s.debts.forEach { DebtRow(vm, it, g) }
+            s.debts.forEach { DebtRow(vm, it) }
         }
     }
 }
 
 @Composable
-private fun DebtRow(vm: Vm, d: Debt, g: Double?) {
+private fun DebtRow(vm: Vm, d: Debt) {
     val rem = d.remaining()
     Column(Modifier.fillMaxWidth().clickable { vm.go(Scr.DebtS(d.id)) }) {
         Row(Modifier.padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            CurDot("XAUG", 32.dp)
+            Flag(d.cur ?: "XAUG", 34.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(d.title(), style = T.bodyB, color = K.text, maxLines = 1)
-                Text(amountTxt(d.qty ?: 0.0, d.unit, d.karat), style = T.small, color = K.sub, maxLines = 1)
+                Text("${d.amount()} · ${com.dvlvnt.kur.data.dateTxt(d.date)}", style = T.small, color = K.sub, maxLines = 1)
             }
             Column(horizontalAlignment = Alignment.End) {
                 if (rem < 0.005) Text("Ödendi", style = T.bodyB, color = K.up)
                 else {
-                    RollNumber(g?.let { rem * it * d.premOf() }, T.num, decimals = 0, suffix = " TL")
-                    Text("${fmt(rem, 2)} gr saf", style = T.small, color = K.sub)
+                    RollNumber(d.valueTl(vm.q), T.num, decimals = 0, suffix = " TL")
+                    Text(d.remTxt(), style = T.small, color = K.sub)
                 }
             }
         }
         Box(Modifier.padding(start = 16.dp).fillMaxWidth().height(1.dp).background(K.hi.copy(alpha = 0.5f)))
     }
 }
-

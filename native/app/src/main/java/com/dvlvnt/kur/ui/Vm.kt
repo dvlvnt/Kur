@@ -18,6 +18,7 @@ import com.dvlvnt.kur.data.Series
 import com.dvlvnt.kur.data.Store
 import com.dvlvnt.kur.data.checkAlarms
 import com.dvlvnt.kur.data.isAsset
+import com.dvlvnt.kur.data.ratePair
 import com.dvlvnt.kur.work.CheckWorker
 import com.dvlvnt.kur.work.Notify
 import kotlinx.coroutines.Job
@@ -94,7 +95,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
     private fun wanted(): List<CurPair> {
         val m = LinkedHashMap<String, CurPair>()
         s.pairs.forEach { m[it.id] = it }
-        if (s.debts.isNotEmpty()) m[GOLD.id] = GOLD
+        if (s.debts.any { it.cur == null }) m[GOLD.id] = GOLD
+        s.debts.mapNotNull { it.ratePair() }.forEach { m[it.id] = it }
         val c = s.conv
         if (c.b != c.q) m["${c.b}/${c.q}"] = CurPair("${c.b}/${c.q}", c.b, c.q)
         s.alarms.filter { it.active && !it.pair.startsWith("debt:") }.forEach { a ->
@@ -134,6 +136,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+    fun ensure(p: CurPair) {
+        viewModelScope.launch { runCatching { market.quotes(listOf(p)).map }.getOrNull()?.let { q.putAll(it) } }
+    }
     fun stop() { loop?.cancel(); loop = null }
 
     fun loadSpark(p: CurPair, force: Boolean = false) {
@@ -144,7 +149,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
     suspend fun series(p: CurPair, range: String): Series = runCatching { market.series(p, range) }.getOrDefault(Series(emptyList(), "Grafik yüklenemedi"))
 
     /** Geçmiş bir günün 24 ayar gram fiyatı */
-    suspend fun goldOn(date: String): Double? {
+    suspend fun goldOn(date: String): Double? = rateOn(GOLD, date)
+
+    /** Bir kurun geçmiş bir gündeki değeri */
+    suspend fun rateOn(p: CurPair, date: String): Double? {
+        val GOLD = p
         val today = java.time.LocalDate.now()
         val d = runCatching { java.time.LocalDate.parse(date) }.getOrNull() ?: return q[GOLD.id]?.v
         if (!d.isBefore(today)) return q[GOLD.id]?.v ?: runCatching { market.quotes(listOf(GOLD)).map[GOLD.id]?.v }.getOrNull()

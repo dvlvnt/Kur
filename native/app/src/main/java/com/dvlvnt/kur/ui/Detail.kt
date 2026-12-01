@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NotificationAdd
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.CandlestickChart
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.AreaChart
@@ -68,9 +69,10 @@ fun ptTime(t: Long, range: String): String {
 }
 
 @Composable
-fun TopBar(title: String, sub: String? = null, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+fun TopBar(title: String, sub: String? = null, onBack: () -> Unit, lead: (@Composable () -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBtn(Icons.AutoMirrored.Rounded.ArrowBack, "Geri", onClick = onBack)
+        if (lead != null) { lead(); Spacer(Modifier.width(8.dp)) }
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(title, style = T.h3, color = K.text, maxLines = 1)
             if (sub != null) Text(sub, style = T.small, color = K.sub, maxLines = 1)
@@ -83,7 +85,7 @@ fun TopBar(title: String, sub: String? = null, onBack: () -> Unit, actions: @Com
 fun alarmLines(vm: Vm, target: String): List<ChartLine> {
     val c = K.gold
     return vm.s.alarms.filter { it.pair == target && it.active && it.type != "chg" }.map { a ->
-        ChartLine(a.value, when (a.type) { "up" -> "Alarm ▲"; "down" -> "Alarm ▼"; else -> "Alarm" }, c)
+        ChartLine(a.value, a.name?.takeIf { it.isNotBlank() }?.take(18) ?: when (a.type) { "up" -> "Alarm ▲"; "down" -> "Alarm ▼"; else -> "Alarm" }, c)
     }
 }
 
@@ -120,7 +122,7 @@ fun PairScreen(vm: Vm, id: String) {
     val lines = alarmLines(vm, id)
 
     Column(Modifier.fillMaxSize().background(K.bg).verticalScroll(rememberScrollState())) {
-        TopBar(sym(p), "${curName(p.b)} / ${curName(p.q)}", onBack = { vm.back() }) {
+        TopBar(sym(p), "${curName(p.b)} / ${curName(p.q)}", onBack = { vm.back() }, lead = { FlagPair(p.b, p.q, 30.dp) }) {
             IconBtn(Icons.Rounded.NotificationAdd, "Alarm kur") { tick(false); vm.sheet = Sheet.AlarmEdit(id, null) }
         }
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.Bottom) {
@@ -227,10 +229,13 @@ fun AlarmRow(vm: Vm, a: Alarm, showTarget: Boolean = false) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            if (showTarget) Text(vm.s.target(a.pair).label, style = T.bodyB, color = if (a.active) K.text else K.sub)
-            Text(vm.s.alarmText(a), style = if (showTarget) T.small else T.bodyB, color = if (a.active) (if (showTarget) K.sub else K.text) else K.sub)
-            if (a.repeat) Text("Her seferinde", style = T.small, color = K.sub)
+            val nm = a.name?.takeIf { it.isNotBlank() }
+            val head = nm ?: if (showTarget) vm.s.target(a.pair).label else null
+            if (head != null) Text(head, style = T.bodyB, color = if (a.active) K.text else K.sub, maxLines = 1)
+            val sub = (if (nm != null && showTarget) vm.s.target(a.pair).label + " · " else "") + vm.s.alarmText(a) + (if (a.repeat) " · her seferinde" else "")
+            Text(sub, style = if (head != null) T.small else T.bodyB, color = if (a.active) (if (head != null) K.sub else K.text) else K.sub)
         }
+        androidx.compose.material3.Icon(Icons.Rounded.Edit, "Düzenle", tint = K.sub, modifier = Modifier.padding(horizontal = 6.dp).size(18.dp))
         Switch(a.active, { on ->
             vm.update { st -> st.copy(alarms = st.alarms.map { if (it.id == a.id) it.copy(active = on) else it }, astate = st.astate + (a.id to AlarmState())) }
             if (on) vm.askNotif = true

@@ -2,6 +2,7 @@ package com.dvlvnt.kur.ui
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -60,6 +61,7 @@ import com.dvlvnt.kur.data.pct
 import com.dvlvnt.kur.data.premOf
 import com.dvlvnt.kur.data.premPct
 import com.dvlvnt.kur.data.remaining
+import com.dvlvnt.kur.data.remTxt
 import com.dvlvnt.kur.data.target
 import com.dvlvnt.kur.data.tl
 import com.dvlvnt.kur.data.today
@@ -126,19 +128,51 @@ private fun DateField(value: String, onPick: (String) -> Unit) {
 }
 
 /* ---------- kur ekle ---------- */
+private val QUICK = listOf("TRY", "EUR", "USD", "PLN")
+
 @Composable
 private fun ColumnScope.AddPairSheet(vm: Vm) {
-    var b by remember { mutableStateOf("EUR") }
+    var b by remember { mutableStateOf<String?>(null) }
     var q by remember { mutableStateOf("TRY") }
-    var side by remember { mutableStateOf("b") }
-    Title("Kur ekle", "Önce neyi, sonra neye göre görmek istediğini seç")
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Chip("${code(b)} (birim)", side == "b") { side = "b" }
-        Chip("${code(q)} (karşılık)", side == "q") { side = "q" }
+    val tick = haptic()
+    if (b == null) {
+        Title("Kur ekle", "1 / 2 · Neyi izlemek istiyorsun?")
+        CurList("") { c -> tick(false); b = c; if (q == c) q = if (c == "TRY") "EUR" else "TRY" }
+        return
     }
-    Spacer(Modifier.height(8.dp))
-    CurList(if (side == "b") b else q) { c -> if (side == "b") { b = c; side = "q" } else q = c }
-    Pill("${code(b)} / ${code(q)} ekle", Modifier.fillMaxWidth(), enabled = b != q) { vm.addPair(b, q); vm.sheet = null }
+    val base = b!!
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Flag(base, 40.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(CURRENCIES[base] ?: base, style = T.h2, color = K.text)
+            Text("2 / 2 · Neye göre gösterilsin?", style = T.small, color = K.sub)
+        }
+        Text("Değiştir", style = T.smallB, color = K.accent, modifier = Modifier.clip(K.pill).clickable { b = null }.padding(8.dp))
+    }
+    Spacer(Modifier.height(16.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        QUICK.filter { it != base }.forEach { c ->
+            val sel = q == c
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (sel) K.accent.copy(alpha = 0.16f) else K.elev)
+                    .then(if (sel) Modifier.border(1.5.dp, K.accent, RoundedCornerShape(8.dp)) else Modifier)
+                    .clickable { tick(false); q = c }.padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Flag(c, 30.dp)
+                Text(code(c), style = T.smallB, color = if (sel) K.text else K.sub, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    }
+    var more by remember { mutableStateOf(false) }
+    if (q !in QUICK) Text("Seçili: ${CURRENCIES[q] ?: q}", style = T.smallB, color = K.accent, modifier = Modifier.padding(top = 10.dp))
+    Text(if (more) "Listeyi kapat" else "Başka para birimi", style = T.smallB, color = K.sub, modifier = Modifier.padding(top = 10.dp).clip(K.pill).clickable { more = !more }.padding(8.dp))
+    if (more) CurList(q) { c -> if (c != base) { q = c; more = false } }
+    val preview = vm.q["$base/$q"]?.v
+    Spacer(Modifier.height(10.dp))
+    Pill("${code(base)}/${code(q)} ekle", Modifier.fillMaxWidth()) { vm.addPair(base, q); vm.sheet = null; vm.say("${code(base)}/${code(q)} listeye eklendi") }
+    if (preview != null) Text("Şu an 1 ${code(base)} = ${fmt(preview)} ${code(q)}", style = T.small, color = K.sub, modifier = Modifier.padding(top = 8.dp))
 }
 
 @Composable
@@ -149,7 +183,7 @@ private fun CurList(sel: String, onPick: (String) -> Unit) {
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(if (c == sel) K.elev else K.surface).clickable { onPick(c) }.padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CurDot(c, 36.dp)
+                Flag(c, 36.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(name, style = T.bodyB, color = if (c == sel) K.accent else K.text)
@@ -181,6 +215,7 @@ private fun ColumnScope.AlarmSheet(vm: Vm, targetId: String, alarmId: String?) {
     var value by remember { mutableStateOf(ex?.value ?: cur?.let { r5(it * 1.01) } ?: 1.0) }
     var txt by remember { mutableStateOf(show(value, type, isDebt)) }
     var repeat by remember { mutableStateOf(ex?.repeat ?: false) }
+    var name by remember { mutableStateOf(ex?.name ?: "") }
     val tick = haptic()
     fun setV(v: Double) { value = v; txt = show(v, type, isDebt) }
 
@@ -209,11 +244,14 @@ private fun ColumnScope.AlarmSheet(vm: Vm, targetId: String, alarmId: String?) {
         else -> "Şu ankinden ${pct((value - cur) / cur * 100)} uzakta"
     }
     if (hint.isNotEmpty()) Text(hint, style = T.small, color = K.sub, modifier = Modifier.padding(top = 8.dp))
+    Spacer(Modifier.height(14.dp))
+    Label("Alarm adı")
+    Field(name, { name = it.take(40) }, Modifier.fillMaxWidth(), hint = "Örneğin: Euro bozdurma zamanı")
     SwitchRowCompact("Her seferinde haber ver", "Kapalıysa bir kez çalar ve kapanır", repeat) { repeat = it }
     Spacer(Modifier.height(8.dp))
     Pill(if (ex == null) "Alarmı kur" else "Kaydet", Modifier.fillMaxWidth()) {
         if (!(value > 0)) { vm.say("Bir değer yaz"); return@Pill }
-        val a = Alarm(ex?.id ?: newId(), targetId, type, value, repeat, true)
+        val a = Alarm(ex?.id ?: newId(), targetId, type, value, repeat, true, name.trim().ifEmpty { null })
         vm.update { st -> st.copy(alarms = if (ex != null) st.alarms.map { if (it.id == a.id) a else it } else st.alarms + a, astate = st.astate + (a.id to AlarmState())) }
         vm.askNotif = true; tick(true); vm.sheet = null
         vm.say(if (ex == null) "Alarm kuruldu" else "Alarm kaydedildi")
@@ -251,6 +289,7 @@ private val KARAT_ITEMS = listOf(24, 22, 18, 14).map { "$it" to "$it ayar" }
 @Composable
 private fun ColumnScope.DebtSheet(vm: Vm, id: String?) {
     val ex = vm.s.debts.find { it.id == id }
+    var cur by remember { mutableStateOf(ex?.cur) } // null = altın
     var who by remember { mutableStateOf(ex?.who ?: "") }
     var date by remember { mutableStateOf(ex?.date ?: today()) }
     var unit by remember { mutableStateOf(ex?.unit ?: "g") }
@@ -260,30 +299,56 @@ private fun ColumnScope.DebtSheet(vm: Vm, id: String?) {
     var prem by remember { mutableStateOf(fmt(ex?.premPct() ?: PREM_DEF, 1)) }
     var note by remember { mutableStateOf(ex?.note ?: "") }
     var sure by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
     val tick = haptic()
     val g = vm.q[GOLD.id]?.v
-    LaunchedEffect(Unit) { if (g == null) vm.refresh() }
+    val c = cur
+    val rate = when { c == null -> null; c == "TRY" -> 1.0; else -> vm.q["$c/TRY"]?.v }
+    LaunchedEffect(c) { if (c == null && g == null) vm.refresh(); if (c != null && c != "TRY" && rate == null) vm.ensure(CurPairOf(c, "TRY")) }
 
-    Title(if (ex == null) "Altın borcu ekle" else "Borcu düzenle")
+    Title(if (ex == null) "Borç ekle" else "Borcu düzenle")
+    Label("Ne olarak aldın?")
+    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        (listOf<String?>(null) + listOf("TRY", "EUR", "USD", "PLN")).forEach { k ->
+            val sel = c == k
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (sel) K.accent.copy(alpha = 0.16f) else K.elev)
+                    .then(if (sel) Modifier.border(1.5.dp, K.accent, RoundedCornerShape(8.dp)) else Modifier)
+                    .clickable { tick(false); cur = k }.padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Flag(k ?: "XAUG", 28.dp)
+                Text(if (k == null) "Altın" else code(k), style = T.tiny, color = if (sel) K.text else K.sub, modifier = Modifier.padding(top = 5.dp))
+            }
+        }
+    }
+    if (c != null && c !in listOf("TRY", "EUR", "USD", "PLN")) Text("Seçili: ${CURRENCIES[c] ?: c}", style = T.smallB, color = K.accent)
+    Text(if (more) "Listeyi kapat" else "Başka para birimi", style = T.smallB, color = K.sub, modifier = Modifier.clip(K.pill).clickable { more = !more }.padding(8.dp))
+    if (more) CurList(c ?: "") { k -> cur = if (k == "XAUG") null else k; more = false }
+    Spacer(Modifier.height(8.dp))
     Label("Kimden aldın"); Field(who, { who = it.take(40) }, Modifier.fillMaxWidth(), hint = "İsim (isteğe bağlı)")
     Spacer(Modifier.height(12.dp))
     Label("Tarih"); DateField(date) { date = it }
     Spacer(Modifier.height(12.dp))
-    Label("Altın")
-    Seg(UNIT_ITEMS, unit) { unit = it; tick(false) }
-    Field(qty, { qty = it }, Modifier.fillMaxWidth(), hint = "31,25", number = true, suffix = if (unit == "g") "gr" else "adet")
-    if (unit == "g") { Spacer(Modifier.height(10.dp)); Seg(KARAT_ITEMS, "$karat") { karat = it.toInt(); tick(false) } }
-    Spacer(Modifier.height(12.dp))
-    Label("Sana gönderilen para"); Field(recv, { recv = it }, Modifier.fillMaxWidth(), hint = "200.000", number = true, suffix = "TL")
-    Spacer(Modifier.height(12.dp))
-    Label("Kuyumcu farkı (işçilik dahil satış fiyatı, saf altına göre)"); Field(prem, { prem = it }, Modifier.fillMaxWidth(), hint = fmt(PREM_DEF, 0), number = true, suffix = "%")
+    if (c == null) {
+        Label("Altın")
+        Seg(UNIT_ITEMS, unit) { unit = it; tick(false) }
+        Field(qty, { qty = it }, Modifier.fillMaxWidth(), hint = "31,25", number = true, suffix = if (unit == "g") "gr" else "adet")
+        if (unit == "g") { Spacer(Modifier.height(10.dp)); Seg(KARAT_ITEMS, "$karat") { karat = it.toInt(); tick(false) } }
+        Spacer(Modifier.height(12.dp))
+        Label("Sana gönderilen para"); Field(recv, { recv = it }, Modifier.fillMaxWidth(), hint = "200.000", number = true, suffix = "TL")
+        Spacer(Modifier.height(12.dp))
+        Label("Kuyumcu farkı (işçilik dahil satış fiyatı, saf altına göre)"); Field(prem, { prem = it }, Modifier.fillMaxWidth(), hint = fmt(PREM_DEF, 0), number = true, suffix = "%")
+    } else {
+        Label("Tutar"); Field(qty, { qty = it }, Modifier.fillMaxWidth(), hint = "1.000", number = true, suffix = code(c))
+    }
     Spacer(Modifier.height(12.dp))
     Label("Not"); Field(note, { note = it.take(80) }, Modifier.fillMaxWidth(), hint = "İsteğe bağlı")
 
     val q = parseNum(qty) ?: 0.0
     val r = parseNum(recv) ?: 0.0
     val pm = 1 + (parseNum(prem)?.coerceIn(0.0, 30.0) ?: PREM_DEF) / 100
-    if (q > 0) {
+    if (q > 0 && c == null) {
         val has = hasGrams(q, unit, karat)
         val rows = mutableListOf("Saf altın karşılığı" to "${fmt(has, 3)} gr")
         if (r > 0) {
@@ -296,14 +361,17 @@ private fun ColumnScope.DebtSheet(vm: Vm, id: String?) {
             if (r > 0) { val df = has * g * pm - r; rows += "Fark" to "${if (df >= 0) "+" else "−"}${tl(abs(df))} (%${fmt(abs(df) / r * 100, 2)})" }
         }
         ResBox(rows, g?.let { "Bugün, kuyumcu fiyatıyla" to tl(has * it * pm) })
+    } else if (q > 0 && rate != null && c != "TRY") {
+        ResBox(listOf("1 ${code(c!!)}" to "${fmt(rate)} TL"), "Bugünkü TL karşılığı" to tl(q * rate))
     } else Spacer(Modifier.height(12.dp))
 
     Pill(if (ex == null) "Borcu ekle" else "Kaydet", Modifier.fillMaxWidth()) {
-        if (!(q > 0)) { vm.say("Altın miktarını yaz"); return@Pill }
+        if (!(q > 0)) { vm.say(if (c == null) "Altın miktarını yaz" else "Tutarı yaz"); return@Pill }
         val d = (ex ?: Debt(id = newId(), date = date)).copy(
-            who = who.trim().ifEmpty { null }, date = date, qty = q, unit = unit, karat = if (unit == "g") karat else 22,
-            recv = r.takeIf { it > 0 }, note = note.trim().ifEmpty { null },
-            prem = parseNum(prem)?.coerceIn(0.0, 30.0) ?: PREM_DEF,
+            who = who.trim().ifEmpty { null }, date = date, qty = q, cur = c,
+            unit = if (c == null) unit else "g", karat = if (c == null && unit == "g") karat else 22,
+            recv = if (c == null) r.takeIf { it > 0 } else null, note = note.trim().ifEmpty { null },
+            prem = if (c == null) parseNum(prem)?.coerceIn(0.0, 30.0) ?: PREM_DEF else null,
         )
         vm.update { st -> st.copy(debts = if (ex != null) st.debts.map { if (it.id == d.id) d else it } else listOf(d) + st.debts) }
         tick(true); vm.sheet = null; vm.refresh()
@@ -320,11 +388,15 @@ private fun ColumnScope.DebtSheet(vm: Vm, id: String?) {
     }
 }
 
+private fun CurPairOf(b: String, q: String) = com.dvlvnt.kur.data.CurPair("$b/$q", b, q)
+
 /* ---------- ödeme ---------- */
 @Composable
 private fun ColumnScope.PaySheet(vm: Vm, debtId: String) {
     val d = vm.s.debts.find { it.id == debtId } ?: return
-    var kind by remember { mutableStateOf("gold") }
+    val gold = d.cur == null
+    val dc = d.cur ?: "TRY"
+    var kind by remember { mutableStateOf(if (gold) "gold" else "cur") }
     var date by remember { mutableStateOf(today()) }
     var unit by remember { mutableStateOf("g") }
     var karat by remember { mutableStateOf(d.k()) }
@@ -334,30 +406,46 @@ private fun ColumnScope.PaySheet(vm: Vm, debtId: String) {
     var loadingPrice by remember { mutableStateOf(false) }
     val tick = haptic()
     LaunchedEffect(kind, date) {
-        if (kind == "tl") { loadingPrice = true; price = vm.goldOn(date)?.let { fmt(it, 2) } ?: price; loadingPrice = false }
+        if (kind == "tl") {
+            loadingPrice = true
+            price = (if (gold) vm.goldOn(date) else vm.rateOn(CurPairOf(dc, "TRY"), date))?.let { fmt(it, if (gold) 2 else 4) } ?: price
+            loadingPrice = false
+        }
     }
-    Title("Ödeme ekle")
-    Seg(listOf("gold" to "Altın verdim", "tl" to "Para verdim"), kind) { kind = it; tick(false) }
+    Title("Ödeme ekle", "Kalan: ${d.remTxt()}")
+    val kinds = if (gold) listOf("gold" to "Altın verdim", "tl" to "Para verdim") else if (dc == "TRY") listOf("cur" to "TL verdim") else listOf("cur" to "${code(dc)} verdim", "tl" to "TL verdim")
+    if (kinds.size > 1) Seg(kinds, kind) { kind = it; tick(false) }
     Label("Tarih"); DateField(date) { date = it }
     Spacer(Modifier.height(12.dp))
-    if (kind == "gold") {
-        Seg(UNIT_ITEMS, unit) { unit = it; tick(false) }
-        Field(qty, { qty = it }, Modifier.fillMaxWidth(), hint = "10", number = true, suffix = if (unit == "g") "gr" else "adet")
-        if (unit == "g") { Spacer(Modifier.height(10.dp)); Seg(KARAT_ITEMS, "$karat") { karat = it.toInt(); tick(false) } }
-    } else {
-        Field(amt, { amt = it }, Modifier.fillMaxWidth(), hint = "50.000", number = true, suffix = "TL")
-        Spacer(Modifier.height(12.dp))
-        Label("O gün 24 ayar gram fiyatı (saf altın, kuyumcu farkı %${fmt(d.premPct(), 1)} ayrıca eklenir)")
-        Field(price, { price = it }, Modifier.fillMaxWidth(), hint = if (loadingPrice) "Yükleniyor" else "Elle yaz", number = true, suffix = "TL")
+    when (kind) {
+        "gold" -> {
+            Seg(UNIT_ITEMS, unit) { unit = it; tick(false) }
+            Field(qty, { qty = it }, Modifier.fillMaxWidth(), hint = "10", number = true, suffix = if (unit == "g") "gr" else "adet")
+            if (unit == "g") { Spacer(Modifier.height(10.dp)); Seg(KARAT_ITEMS, "$karat") { karat = it.toInt(); tick(false) } }
+        }
+        "cur" -> Field(qty, { qty = it }, Modifier.fillMaxWidth(), hint = "100", number = true, suffix = code(dc))
+        else -> {
+            Field(amt, { amt = it }, Modifier.fillMaxWidth(), hint = "50.000", number = true, suffix = "TL")
+            Spacer(Modifier.height(12.dp))
+            Label(if (gold) "O gün 24 ayar gram fiyatı (saf altın, kuyumcu farkı %${fmt(d.premPct(), 1)} ayrıca eklenir)" else "O gün 1 ${code(dc)} kaç TL")
+            Field(price, { price = it }, Modifier.fillMaxWidth(), hint = if (loadingPrice) "Yükleniyor" else "Elle yaz", number = true, suffix = "TL")
+        }
     }
-    val has = if (kind == "gold") (parseNum(qty) ?: 0.0).let { if (it > 0) hasGrams(it, unit, karat) else 0.0 }
-    else { val a = parseNum(amt) ?: 0.0; val p = parseNum(price) ?: 0.0; if (a > 0 && p > 0) a / (p * d.premOf()) else 0.0 }
-    if (has > 0) ResBox(listOf("Düşülecek saf altın" to "${fmt(has, 3)} gr"), "Kalan borç" to "${fmt(max(0.0, d.remaining() - has), 3)} gr")
+    val has = when (kind) {
+        "gold" -> (parseNum(qty) ?: 0.0).let { if (it > 0) hasGrams(it, unit, karat) else 0.0 }
+        "cur" -> parseNum(qty) ?: 0.0
+        else -> { val a = parseNum(amt) ?: 0.0; val p = parseNum(price) ?: 0.0; if (a > 0 && p > 0) a / (p * (if (gold) d.premOf() else 1.0)) else 0.0 }
+    }
+    val u = if (gold) "gr" else code(dc)
+    if (has > 0) ResBox(listOf((if (gold) "Düşülecek saf altın" else "Düşülecek") to "${fmt(has, if (gold) 3 else 2)} $u"), "Kalan borç" to "${fmt(max(0.0, d.remaining() - has), if (gold) 3 else 2)} $u")
     else Spacer(Modifier.height(12.dp))
     Pill("Ödemeyi kaydet", Modifier.fillMaxWidth()) {
-        if (!(has > 0)) { vm.say(if (kind == "gold") "Altın miktarını yaz" else "Tutarı ve gram fiyatını yaz"); return@Pill }
-        val p = if (kind == "gold") Payment(newId(), date, "gold", qty = parseNum(qty), unit = unit, karat = if (unit == "g") karat else 22, has = has)
-        else Payment(newId(), date, "tl", tl = parseNum(amt), price = parseNum(price), has = has)
+        if (!(has > 0)) { vm.say(if (kind == "tl") "Tutarı ve kuru yaz" else "Miktarı yaz"); return@Pill }
+        val p = when (kind) {
+            "gold" -> Payment(newId(), date, "gold", qty = parseNum(qty), unit = unit, karat = if (unit == "g") karat else 22, has = has)
+            "cur" -> Payment(newId(), date, "cur", qty = parseNum(qty), has = has)
+            else -> Payment(newId(), date, "tl", tl = parseNum(amt), price = parseNum(price), has = has)
+        }
         vm.update { st -> st.copy(debts = st.debts.map { if (it.id == debtId) it.copy(payments = (it.payments + p).sortedBy { x -> x.date }) else it }) }
         tick(true); vm.sheet = null; vm.say("Ödeme kaydedildi")
     }

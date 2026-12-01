@@ -5,7 +5,7 @@ import kotlin.math.sign
 
 val GOLD = CurPair("XAUG/TRY", "XAUG", "TRY")
 
-/** Alarmın neye baktığı: bir kur ya da bir altın borcunun TL karşılığı */
+/** Alarmın neye baktığı: bir kur ya da bir borcunun TL karşılığı */
 data class Target(val id: String, val label: String, val unit: String, val debt: Debt? = null, val pair: CurPair? = null)
 
 fun AppState.target(id: String): Target {
@@ -21,7 +21,7 @@ fun vfmt(t: Target, v: Double) = if (t.debt != null) fmt(v, 0) else fmt(v)
 
 /** Kurun ya da borcun şu anki değeri */
 fun valueOf(t: Target, q: Map<String, Quote>): Double? {
-    if (t.debt != null) { val g = q[GOLD.id]?.v ?: return null; return t.debt.remaining() * g * t.debt.premOf() }
+    if (t.debt != null) return t.debt.valueTl(q)
     return q[t.id]?.v
 }
 
@@ -48,13 +48,14 @@ fun checkAlarms(s: AppState, q: Map<String, Quote>): Pair<AppState, List<Fired>>
         var st = astate[a.id] ?: AlarmState()
         val name = t.label; val v = vfmt(t, a.value); val cv = vfmt(t, cur); val isDebt = t.debt != null
         var hit = false; var msg = ""; var away = true
+        val nm = a.name?.takeIf { it.isNotBlank() }
         when (a.type) {
-            "up" -> if (cur >= a.value) { hit = true; msg = if (isDebt) "$name: altın borcun $v TL'yi geçti, şimdi $cv TL" else "$name $v üstüne çıktı: $cv" }
-            "down" -> if (cur <= a.value) { hit = true; msg = if (isDebt) "$name: altın borcun $v TL'nin altına indi, şimdi $cv TL" else "$name $v altına indi: $cv" }
+            "up" -> if (cur >= a.value) { hit = true; msg = if (isDebt) "$name: borcun $v TL'yi geçti, şimdi $cv TL" else "$name $v üstüne çıktı: $cv" }
+            "down" -> if (cur <= a.value) { hit = true; msg = if (isDebt) "$name: borcun $v TL'nin altına indi, şimdi $cv TL" else "$name $v altına indi: $cv" }
             "near" -> {
                 val side = sign(cur - a.value).toInt(); val dist = abs(cur - a.value) / a.value
                 val crossed = st.side != null && side != 0 && side != st.side
-                if (dist <= 0.005 || crossed) { hit = true; msg = if (isDebt) "$name: altın borcun $v TL seviyesine geldi, şimdi $cv TL" else "$name $v seviyesine geldi: $cv" }
+                if (dist <= 0.005 || crossed) { hit = true; msg = if (isDebt) "$name: borcun $v TL seviyesine geldi, şimdi $cv TL" else "$name $v seviyesine geldi: $cv" }
                 away = dist > 0.01
                 if (side != 0) st = st.copy(side = side)
             }
@@ -64,7 +65,7 @@ fun checkAlarms(s: AppState, q: Map<String, Quote>): Pair<AppState, List<Fired>>
         if (hit && st.armed) {
             st = st.copy(armed = false, firedAt = System.currentTimeMillis())
             if (!a.repeat) out = a.copy(active = false)
-            fired += Fired(if (isDebt) "Altın borcu alarmı" else "Kur alarmı", msg, a.pair)
+            fired += Fired(nm ?: if (isDebt) "Borç alarmı" else "Kur alarmı", msg, a.pair)
         } else if (!hit && a.repeat && (a.type != "near" || away)) st = st.copy(armed = true)
         astate[a.id] = st
         out
@@ -76,7 +77,10 @@ fun checkAlarms(s: AppState, q: Map<String, Quote>): Pair<AppState, List<Fired>>
 fun alarmPairs(s: AppState): List<CurPair> {
     val out = LinkedHashMap<String, CurPair>()
     for (a in s.alarms) if (a.active) {
-        if (a.pair.startsWith("debt:")) out[GOLD.id] = GOLD
+        if (a.pair.startsWith("debt:")) {
+            val d = s.debts.find { "debt:${it.id}" == a.pair }
+            if (d?.cur == null) out[GOLD.id] = GOLD else d.ratePair()?.let { out[it.id] = it }
+        }
         else out[a.pair] = s.pairs.find { it.id == a.pair } ?: CurPair(a.pair, a.pair.substringBefore('/'), a.pair.substringAfter('/'))
     }
     return out.values.toList()
