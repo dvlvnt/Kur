@@ -674,3 +674,88 @@ body.th-pro .steps { color: #CBD5E1; }
 .dtwo b { display: block; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .dtwo small { display: block; font-size: 12px; color: var(--mute); }
 .dinfo .link.sm { min-height: 0; font-size: 13px; margin-left: 6px; }
+
+/* =====================================================================
+   Kayan sayılar (Sade ve Spotify temaları)
+   ===================================================================== */
+.rollwrap { display: inline-flex; justify-content: flex-end; }
+.fc.roll { width: auto !important; height: var(--ch); perspective: none; }
+.fc.roll::after { display: none; }
+.fc.roll b { position: static; display: block; height: auto; line-height: var(--ch); white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.fc.roll.tup b { animation: tup 0.9s ease-out; }
+.fc.roll.tdn b { animation: tdn 0.9s ease-out; }
+@keyframes tup { 0%, 30% { color: var(--up); } }
+@keyframes tdn { 0%, 30% { color: var(--down); } }
+
+/* =====================================================================
+   Spotify teması: sade düzenin üstüne siyah, koyu gri kartlar, yeşil vurgu, hap düğmeler
+   ===================================================================== */
+body.th-pro.th-spot {
+  --bg: #121212;
+  --housing: #181818;
+  --surface-2: #282828;
+  --line: rgba(255, 255, 255, 0.07);
+  --ink: #FFFFFF;
+  --mute: #B3B3B3;
+  --brass: #1ED760;
+  --brass-d: #169C46;
+  --up: #1ED760;
+  --down: #F3727F;
+  --char: #FFFFFF;
+  --disp: 'Figtree Variable', 'Figtree', system-ui, sans-serif;
+  --txt: 'Figtree Variable', 'Figtree', system-ui, sans-serif;
+  --r-card: 8px;
+}
+/* üstte renkli geçiş, aşağı doğru siyaha */
+body.th-spot .board-screen { background: linear-gradient(180deg, #1F4D33 0, #16301F 160px, #121212 380px) no-repeat, #121212; }
+body.th-spot .detail { background: linear-gradient(180deg, #2A3A5E 0, #1A2236 200px, #121212 420px) no-repeat, #121212 !important; }
+body.th-spot .dtop { background: transparent !important; }
+body.th-spot .wm b { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; }
+body.th-spot .ib { color: #FFFFFF; }
+body.th-spot .ib:active { background: rgba(255, 255, 255, 0.1); }
+body.th-spot .ib i { background: #1ED760; color: #000; }
+
+/* kartlar: çerçevesiz, düz koyu gri */
+body.th-spot .conv, body.th-spot .board, body.th-spot .hcard, body.th-spot .dcard, body.th-spot .addpair,
+body.th-spot .stats div, body.th-spot .dinfo div, body.th-spot .dtwo div, body.th-spot .arow, body.th-spot .srow,
+body.th-spot .hasset, body.th-spot .insight, body.th-spot .ranges { box-shadow: none !important; background: #181818; }
+body.th-spot .dtwo div:first-child { box-shadow: inset 0 0 0 1.5px #1ED760 !important; }
+body.th-spot .board { background: transparent; }
+body.th-spot .row { border-bottom: 0; border-radius: 6px; min-height: 64px; }
+body.th-spot .row:active { background: #2A2A2A; }
+body.th-spot .lab b { font-weight: 700; }
+body.th-spot .res .fc, body.th-spot .dprice .fc { font-weight: 800; letter-spacing: -0.02em; }
+body.th-spot .dprice .fc { --ch: 48px; }
+body.th-spot .sectitle h2, body.th-spot .dhead h3, body.th-spot .dsh h3 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+body.th-spot .link { color: #B3B3B3; font-weight: 700; }
+body.th-spot .link:active { color: #FFFFFF; }
+
+/* hap düğmeler */
+body.th-spot .btn { border-radius: 500px; font-weight: 800; }
+body.th-spot .btn.primary { background: #1ED760; color: #000000; }
+body.th-spot .btn.primary:active { transform: scale(0.98); background: #3BE477; }
+body.th-spot .btn.ghost { box-shadow: inset 0 0 0 1px #727272; color: #FFFFFF; }
+body.th-spot .cur { border-radius: 500px; background: #2A2A2A; box-shadow: none; font-weight: 700; }
+body.th-spot .swap { background: #1ED760; color: #000; }
+body.th-spot .cbtn { border-radius: 500px; box-shadow: none; background: #2A2A2A; color: #FFFFFF; }
+body.th-spot .cbtn.on { background: #1ED760; color: #000; box-shadow: none; }
+body.th-spot .addpair { border-radius: 500px; height: 52px; }
+body.th-spot .addpair svg { color: #1ED760; }
+
+/* filtre hapları (süre seçimi, seçenekler) */
+body.th-spot .ranges { background: transparent; padding: 0; gap: 8px; }
+body.th-spot .ranges button { border-radius: 500px; background: #2A2A2A; height: 34px; }
+body.th-spot .rind { display: none; }
+body.th-spot .ranges button.sel, body.th-spot .ranges button.on, body.th-spot .ranges button[aria-pressed="true"] { background: #1ED760; color: #000; }
+body.th-spot .opt { border-radius: 500px; background: #2A2A2A; box-shadow: none; }
+body.th-spot .opt.sel { background: #1ED760; color: #000; }
+
+/* alt pencereler ve formlar */
+body.th-spot .sheet, body.th-spot .grip { background: #282828; }
+body.th-spot .scrim { background: rgba(0, 0, 0, 0.7); }
+body.th-spot .fin { background: #3E3E3E; box-shadow: none; border-radius: 6px; }
+body.th-spot .fin:focus-within { box-shadow: inset 0 0 0 2px #FFFFFF; }
+body.th-spot .tip { background: #282828; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+body.th-spot .hempty { border: 0; background: #181818; }
+body.th-spot .stamp { color: #1ED760; border-color: #1ED760; }
+.lflap.rollwrap { display: none; }

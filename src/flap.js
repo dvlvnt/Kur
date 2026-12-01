@@ -96,14 +96,57 @@ class Cell {
   }
 }
 
+/* ---------- sade temalarda: kayan sayı ---------- */
+// Sade ve Spotify temalarında kapak çevirme yerine sayı eski değerden yenisine akarak değişir.
+const rollMode = () => document.body.classList.contains('th-pro');
+const NUM = /^[−-]?[\d.]+(,\d+)?$/;
+const parseTR = (t) => parseFloat(t.replace('−', '-').replace(/\./g, '').replace(',', '.'));
+const decOf = (t) => { const i = t.indexOf(','); return i < 0 ? 0 : t.length - i - 1; };
+const fmtTR = (v, d) => v.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+
 /* ---------- haneler satırı ---------- */
 export class Flap {
   constructor(el, width, opts = {}) {
     this.el = el; this.w = width; this.align = opts.align || 'right';
-    el.classList.add('flap');
+    this.build();
+  }
+  build() {
+    const el = this.el;
+    this.mode = rollMode() ? 'roll' : 'flap';
     el.innerHTML = '';
-    this.cells = Array.from({ length: width }, () => { const s = document.createElement('span'); el.appendChild(s); return new Cell(s, ' '); });
-    this.text = ' '.repeat(width);
+    if (this.mode === 'roll') {
+      el.classList.remove('flap'); el.classList.add('rollwrap');
+      el.innerHTML = '<span class="fc roll"><b></b></span>';
+      this.rb = el.querySelector('b'); this.cur = ''; this.raf = 0;
+      this.text = ' '.repeat(this.w);
+      return;
+    }
+    el.classList.add('flap'); el.classList.remove('rollwrap');
+    this.cells = Array.from({ length: this.w }, () => { const s = document.createElement('span'); el.appendChild(s); return new Cell(s, ' '); });
+    this.text = ' '.repeat(this.w);
+  }
+  ensure() { if (this.mode !== (rollMode() ? 'roll' : 'flap')) this.build(); }
+  // kayan sayı: from → to, ondalık hanesi hedefe göre
+  roll(t, from, dur) {
+    cancelAnimationFrame(this.raf);
+    const b = this.rb;
+    if (reduced || !NUM.test(t) || from == null || !isFinite(from)) {
+      const changed = t !== this.cur;
+      b.textContent = t; this.cur = t;
+      if (!reduced && changed) b.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 220 });
+      return;
+    }
+    const to = parseTR(t), d = decOf(t), neg = t.startsWith('−') ? '−' : '';
+    if (from === to) { b.textContent = t; this.cur = t; return; }
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur), v = from + (to - from) * easeOut(k);
+      b.textContent = k < 1 ? (v < 0 && neg ? '−' + fmtTR(-v, d) : fmtTR(v, d)) : t;
+      if (k < 1) this.raf = requestAnimationFrame(step);
+    };
+    this.cur = t;
+    this.raf = requestAnimationFrame(step);
   }
   fit(s) {
     s = String(s);
@@ -111,6 +154,21 @@ export class Flap {
     return this.align === 'right' ? s.padStart(this.w) : s.padEnd(this.w);
   }
   set(s, { instant = false, stagger = 22, speed = 1 } = {}) {
+    this.ensure();
+    if (this.mode === 'roll') {
+      const t = String(s).trim(), prev = this.cur;
+      this.text = this.fit(s);
+      if (instant || !prev) { cancelAnimationFrame(this.raf); this.rb.textContent = t; this.cur = t; return; }
+      if (t === prev) return;
+      const from = NUM.test(prev) ? parseTR(prev) : null;
+      if (from != null && NUM.test(t)) {
+        const up = parseTR(t) > from;
+        this.rb.parentElement.classList.remove('tup', 'tdn'); void this.rb.offsetWidth;
+        this.rb.parentElement.classList.add(up ? 'tup' : 'tdn');
+      }
+      this.roll(t, from, 450);
+      return;
+    }
     s = this.fit(s);
     const changed = [];
     for (let i = 0; i < this.w; i++) if (s[i] !== this.text[i] || this.cells[i].busy) changed.push(i);
@@ -121,6 +179,16 @@ export class Flap {
   }
   // ilk gösterim: tüm haneler karışık harflerden geçerek yerleşir
   reveal(s, delay = 0) {
+    this.ensure();
+    if (this.mode === 'roll') {
+      const t = String(s).trim();
+      this.text = this.fit(s);
+      if (reduced || !NUM.test(t)) { this.rb.textContent = t; this.cur = t; return; }
+      const to = parseTR(t);
+      this.rb.textContent = fmtTR(0, decOf(t)); this.cur = '';
+      setTimeout(() => this.roll(t, 0, 700 + Math.min(500, String(Math.round(Math.abs(to))).length * 40)), delay);
+      return;
+    }
     s = this.fit(s);
     this.text = s;
     this.cells.forEach((c, i) => {

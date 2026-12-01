@@ -2,6 +2,7 @@ import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource-variable/schibsted-grotesk';
+import '@fontsource-variable/figtree';
 import '@fontsource/ibm-plex-sans/400.css';
 import '@fontsource/ibm-plex-sans/500.css';
 import '@fontsource/ibm-plex-sans/600.css';
@@ -172,8 +173,8 @@ function drawSpark(r) {
   const up = pts[pts.length - 1].v >= pts[0].v;
   c.beginPath();
   pts.forEach((p, i) => { const x = i / (pts.length - 1) * w, y = h - 6 - (p.v - lo) / (hi - lo || 1) * (h - 12); i ? c.lineTo(x, y) : c.moveTo(x, y); });
-  const pro = S.theme === 'pro';
-  c.strokeStyle = pro ? (up ? '#34D399' : '#F87171') : (up ? 'rgba(76,195,138,0.32)' : 'rgba(238,106,82,0.32)'); c.lineWidth = pro ? 1.6 : 1.4; c.lineJoin = 'round'; c.stroke();
+  const pro = S.theme === 'pro' || S.theme === 'spot', spot = S.theme === 'spot';
+  c.strokeStyle = pro ? (up ? (spot ? '#1ED760' : '#34D399') : (spot ? '#F3727F' : '#F87171')) : (up ? 'rgba(76,195,138,0.32)' : 'rgba(238,106,82,0.32)'); c.lineWidth = pro ? 1.6 : 1.4; c.lineJoin = 'round'; c.stroke();
   c.lineTo(w, h); c.lineTo(0, h); c.closePath();
   const g = c.createLinearGradient(0, 0, 0, h);
   g.addColorStop(0, up ? `rgba(52,211,153,${pro ? 0.18 : 0.08})` : `rgba(248,113,113,${pro ? 0.18 : 0.08})`); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -1002,7 +1003,7 @@ function openSettings(first) {
       <div class="meter"><i style="width:${Math.min(100, b.n / DAILY * 100).toFixed(1)}%"></i></div>
       <p class="fine">${b.n} / ${DAILY} kullanıldı. Her gün Türkiye saatiyle 03:00'te sıfırlanır. Dolunca resmi kurlar gösterilir.</p>
       <h3 class="sub">Görünüm</h3>
-      <div class="opts">${[['pro', 'Sade'], ['airport', 'Havalimanı'], ['tabela', 'Büro tabelası']].map(([k, l]) => `<button class="opt ${S.theme === k ? 'sel' : ''}" data-th="${k}">${l}</button>`).join('')}</div>
+      <div class="opts">${[['pro', 'Sade'], ['spot', 'Spotify'], ['airport', 'Havalimanı'], ['tabela', 'Büro tabelası']].map(([k, l]) => `<button class="opt ${S.theme === k ? 'sel' : ''}" data-th="${k}">${l}</button>`).join('')}</div>
       <h3 class="sub">Sabah özeti</h3>
       <label class="swrow switch"><span>Her sabah günün kurlarını bildir<small>Tabeladaki ilk dört kur ve altın borcun</small></span><input type="checkbox" id="oSum" ${S.summary.on ? 'checked' : ''}/><i></i></label>
       <div class="fin timein"><span>Saat</span><input id="oSumT" type="time" value="${pad(S.summary.h)}:${pad(S.summary.m)}"/></div>
@@ -1128,8 +1129,9 @@ function toast(text) {
 /* ---------- tema ve tabela saati ---------- */
 function applyTheme() {
   document.body.classList.toggle('th-airport', S.theme === 'airport');
-  document.body.classList.toggle('th-pro', S.theme === 'pro');
-  const col = S.theme === 'airport' ? '#050505' : S.theme === 'pro' ? '#0B1120' : '#0F1012';
+  document.body.classList.toggle('th-pro', S.theme === 'pro' || S.theme === 'spot');
+  document.body.classList.toggle('th-spot', S.theme === 'spot');
+  const col = S.theme === 'airport' ? '#050505' : S.theme === 'spot' ? '#1F4D33' : S.theme === 'pro' ? '#0B1120' : '#0F1012';
   const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = col;
   statusBarColor(col);
 }
