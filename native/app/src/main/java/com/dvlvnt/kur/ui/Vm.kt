@@ -65,6 +65,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var status by mutableStateOf("Yükleniyor"); private set
     var live by mutableStateOf(false); private set
     var toast by mutableStateOf<String?>(null)
+    /** Alt çubuk mesajı; geri alınabilir işlemlerde "Geri al" düğmesi */
+    data class Snack(val msg: String, val action: String? = null, val undo: (() -> Unit)? = null, val id: Long = System.nanoTime())
+    var snack by mutableStateOf<Snack?>(null)
+    var offline by mutableStateOf(false); private set
+    var lastOk by mutableStateOf<String?>(null); private set
     var askNotif by mutableStateOf(false)
     var banner by mutableStateOf<String?>(null)
     var tab by mutableStateOf("list") // list | conv | debts | alarms | menu
@@ -90,7 +95,14 @@ class Vm(app: Application) : AndroidViewModel(app) {
         if (tab != "list") { tab = "list"; return true }
         return false
     }
-    fun say(t: String) { toast = t }
+    fun say(t: String) { snack = Snack(t) }
+
+    /** Silme gibi işlemler: hemen uygular, alt çubukta "Geri al" sunar */
+    fun remove(msg: String, fn: (AppState) -> AppState) {
+        val before = s
+        update(fn)
+        snack = Snack(msg, "Geri al", { update { before } })
+    }
 
     fun update(fn: (AppState) -> AppState) {
         val n = fn(s)
@@ -108,9 +120,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         viewModelScope.launch {
             val r = runCatching { market.quotes(wanted()) }.getOrNull()
-            if (r == null) { status = "Bağlantı yok"; live = false; return@launch }
+            if (r == null || r.map.isEmpty()) { status = "Bağlantı yok"; live = false; offline = true; return@launch }
+            offline = false
             q.putAll(r.map)
             val hm = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+            lastOk = hm
             live = s.key.isNotBlank() && !r.auth && !r.limit && r.map.values.any { it.src == "td" }
             status = when {
                 r.auth -> "Anahtar geçersiz"
@@ -173,7 +187,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         loadSpark(p); refresh()
     }
     fun removePair(id: String) {
-        update { st -> st.copy(pairs = st.pairs.filter { it.id != id }, alarms = st.alarms.filter { it.pair != id }) }
+        remove("${id.replace("TRY", "TL")} listeden kaldırıldı") { st -> st.copy(pairs = st.pairs.filter { it.id != id }, alarms = st.alarms.filter { it.pair != id }) }
     }
     fun movePair(id: String, dir: Int) {
         update { st ->

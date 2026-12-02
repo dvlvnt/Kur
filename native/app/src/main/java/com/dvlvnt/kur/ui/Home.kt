@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -150,10 +151,11 @@ private fun Watchlist(vm: Vm) {
                 IconBtn(Icons.Rounded.Add, "Kur ekle") { tick(false); vm.sheet = Sheet.AddPair }
             }
             Row(Modifier.padding(start = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(if (vm.live) K.up else K.sub))
+                Box(Modifier.size(7.dp).clip(CircleShape).background(if (vm.offline) K.down else if (vm.live) K.up else K.sub))
                 Spacer(Modifier.width(6.dp))
-                Text(vm.status, style = T.small, color = K.sub)
+                Text(if (vm.offline) "Bağlantı yok" + (vm.lastOk?.let { ", fiyatlar $it'den" } ?: "") else vm.status, style = T.small, color = if (vm.offline) K.down else K.sub)
             }
+            TodayStrip(vm)
             if (kinds.size > 1) Row(Modifier.padding(start = 16.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (listOf("all" to "Tümü") + listOf("fx" to "Döviz", "gold" to "Altın", "crypto" to "Kripto").filter { it.first in kinds }).forEach { (id, l) ->
                     Chip(l, filter == id) { tick(false); filter = id }
@@ -161,8 +163,8 @@ private fun Watchlist(vm: Vm) {
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                 Text("Sembol", style = T.tiny, color = K.sub, modifier = Modifier.weight(1f))
-                Text("Son", style = T.tiny, color = K.sub, modifier = Modifier.width(100.dp), textAlign = TextAlign.End)
-                Text("Değ%", style = T.tiny, color = K.sub, modifier = Modifier.width(74.dp).padding(end = 18.dp), textAlign = TextAlign.End)
+                Text("Son", style = T.tiny, color = K.sub, modifier = Modifier.widthIn(min = 92.dp), textAlign = TextAlign.End)
+                Text("Değ%", style = T.tiny, color = K.sub, modifier = Modifier.widthIn(min = 76.dp).padding(end = 18.dp), textAlign = TextAlign.End)
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(K.hi))
         }
@@ -194,12 +196,12 @@ private fun WatchRow(vm: Vm, p: CurPair) {
                 val note = vm.s.notes[p.id]
                 Text(note ?: "${curName(p.b)} / ${curName(p.q)}", style = T.small, color = if (note != null) K.gold else K.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box(Modifier.width(100.dp), contentAlignment = Alignment.CenterEnd) { RollNumber(q?.v, T.num) }
-            Box(Modifier.width(74.dp), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.widthIn(min = 84.dp).padding(start = 8.dp), contentAlignment = Alignment.CenterEnd) { RollNumber(q?.v, T.num, color = if (vm.offline) K.sub else K.text) }
+            Box(Modifier.widthIn(min = 76.dp), contentAlignment = Alignment.CenterEnd) {
                 if (ch != null) Text(
                     (if (ch >= 0) "+" else "−") + fmt(kotlin.math.abs(ch), 2) + "%", style = T.smallB.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = Color.White, maxLines = 1,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.width(66.dp).clip(RoundedCornerShape(5.dp)).background(if (ch >= 0) K.up else K.down).padding(vertical = 5.dp),
+                    modifier = Modifier.widthIn(min = 68.dp).clip(RoundedCornerShape(5.dp)).background(if (ch >= 0) K.upBg else K.downBg).padding(horizontal = 6.dp, vertical = 5.dp),
                 )
                 else Text("-", style = T.num, color = K.sub)
             }
@@ -305,7 +307,7 @@ private fun DebtsTab(vm: Vm) {
     val s = vm.s
     val g = vm.q[GOLD.id]?.v
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        TabHeader("Borçlar", g?.let { "Gram altın ${fmt(it, 2)} TL" }) {
+        TabHeader("Borçlar", g?.let { "Gram altın ${fmt(it, 2)} TL" + (vm.lastOk?.let { t -> " · $t" } ?: "") }) {
             EyeBtn(vm)
             IconBtn(Icons.Rounded.Add, "Borç ekle") { vm.sheet = Sheet.DebtEdit(null) }
         }
@@ -368,5 +370,33 @@ fun EyeBtn(vm: Vm) {
     val h = vm.s.hide
     IconBtn(if (h) androidx.compose.material.icons.Icons.Rounded.VisibilityOff else androidx.compose.material.icons.Icons.Rounded.Visibility, if (h) "Tutarları göster" else "Tutarları gizle", tint = if (h) K.accent else K.text) {
         vm.update { it.copy(hide = !h) }
+    }
+}
+
+/** Sabah tek bakış: borç toplamı ve gram altın, dokununca Borç sekmesi */
+@Composable
+private fun TodayStrip(vm: Vm) {
+    val s = vm.s
+    val g = vm.q[GOLD.id]
+    val open = s.debts.filter { it.remaining() >= 0.005 }
+    if (open.isEmpty() && g == null) return
+    val vals = open.map { it.valueTl(vm.q) }
+    val total = if (vals.isNotEmpty() && vals.all { it != null }) vals.sumOf { it!! } else null
+    Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).border(1.dp, K.hi, RoundedCornerShape(8.dp))) {
+        if (open.isNotEmpty()) {
+            Column(Modifier.weight(1f).clickable { vm.tab = "debts" }.padding(12.dp)) {
+                Text("Kalan borç", style = T.tiny, color = K.sub)
+                RollNumber(total, T.h3, decimals = 0, suffix = " TL", secret = true, color = if (vm.offline) K.sub else K.text)
+            }
+            Box(Modifier.width(1.dp).height(56.dp).background(K.hi))
+        }
+        if (g != null) Column(Modifier.weight(1f).clickable { vm.go(Scr.Pair(GOLD.id)) }.padding(12.dp)) {
+            Text("Gram altın", style = T.tiny, color = K.sub)
+            Row(verticalAlignment = Alignment.Bottom) {
+                RollNumber(g.v, T.h3, decimals = 2, color = if (vm.offline) K.sub else K.text)
+                Spacer(Modifier.width(6.dp))
+                ChangeText(g.change, T.tiny)
+            }
+        }
     }
 }

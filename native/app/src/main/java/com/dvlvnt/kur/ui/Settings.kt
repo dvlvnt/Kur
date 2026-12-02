@@ -99,6 +99,7 @@ fun SettingsScreen(vm: Vm) {
             }
         }
 
+        Text("Ayarlar", style = T.h1, color = K.text, modifier = Modifier.padding(start = 16.dp, top = 36.dp, bottom = 0.dp))
         SectionHead("Görünüm")
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ThemeCard(Modifier.weight(1f), "TradingView", "Lacivert, mavi", TvColors, s.theme == "tv") { tick(false); vm.update { it.copy(theme = "tv") } }

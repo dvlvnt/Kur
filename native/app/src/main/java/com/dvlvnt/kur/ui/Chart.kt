@@ -112,7 +112,8 @@ fun TvChart(
     val candles = remember(pts) { toCandles(pts) }
     var touch by remember { mutableStateOf<Offset?>(null) }
     val reveal = remember { Animatable(0f) }
-    LaunchedEffect(pts, type) { if (pts.isNotEmpty()) { reveal.snapTo(0f); reveal.animateTo(1f, tween(600)) } }
+    val still = LocalReduceMotion.current
+    LaunchedEffect(pts, type) { if (pts.isNotEmpty()) { if (still) reveal.snapTo(1f) else { reveal.snapTo(0f); reveal.animateTo(1f, tween(600)) } } }
 
     Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
         if (pts.size < 2) {

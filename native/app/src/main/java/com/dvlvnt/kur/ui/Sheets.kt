@@ -279,8 +279,8 @@ private fun ColumnScope.AlarmSheet(vm: Vm, targetId: String, alarmId: String?) {
     if (ex != null) {
         Spacer(Modifier.height(10.dp))
         Pill("Alarmı sil", Modifier.fillMaxWidth(), primary = false) {
-            vm.update { st -> st.copy(alarms = st.alarms.filter { it.id != ex.id }, astate = st.astate - ex.id) }
-            vm.sheet = null; vm.say("Alarm silindi")
+            vm.sheet = null
+            vm.remove("Alarm silindi") { st -> st.copy(alarms = st.alarms.filter { it.id != ex.id }, astate = st.astate - ex.id) }
         }
     }
 }
@@ -318,7 +318,6 @@ private fun ColumnScope.DebtSheet(vm: Vm, id: String?) {
     var recv by remember { mutableStateOf(ex?.recv?.let { fmt(it, 0) } ?: "") }
     var prem by remember { mutableStateOf(fmt(ex?.premPct() ?: PREM_DEF, 1)) }
     var note by remember { mutableStateOf(ex?.note ?: "") }
-    var sure by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     val tick = haptic()
     val g = vm.q[GOLD.id]?.v
@@ -400,11 +399,9 @@ private fun ColumnScope.DebtSheet(vm: Vm, id: String?) {
     }
     if (ex != null) {
         Spacer(Modifier.height(10.dp))
-        LaunchedEffect(sure) { if (sure) { kotlinx.coroutines.delay(3000); sure = false } }
-        Pill(if (sure) "Silmek için tekrar dokun" else "Bu borcu sil", Modifier.fillMaxWidth(), primary = false) {
-            if (!sure) { sure = true; tick(true); return@Pill }
-            vm.update { st -> st.copy(debts = st.debts.filter { it.id != ex.id }, alarms = st.alarms.filter { it.pair != "debt:${ex.id}" }) }
-            vm.sheet = null; vm.back(); vm.say("Borç silindi")
+        Pill("Bu borcu sil", Modifier.fillMaxWidth(), primary = false) {
+            tick(true); vm.sheet = null; vm.back()
+            vm.remove("${ex.title()} silindi") { st -> st.copy(debts = st.debts.filter { it.id != ex.id }, alarms = st.alarms.filter { it.pair != "debt:${ex.id}" }) }
         }
     }
 }

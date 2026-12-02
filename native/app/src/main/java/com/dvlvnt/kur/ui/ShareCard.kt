@@ -81,7 +81,7 @@ private class Pens(ctx: Context) {
 }
 
 private const val BG = 0xFF131722.toInt(); private const val PANEL = 0xFF1E222D.toInt(); private const val LINE = 0xFF2A2E39.toInt()
-private const val TXT = 0xFFD1D4DC.toInt(); private const val SUB = 0xFF787B86.toInt(); private const val GOLD_C = 0xFFF7A600.toInt()
+private const val TXT = 0xFFD1D4DC.toInt(); private const val SUB = 0xFF9598A1.toInt(); private const val GOLD_C = 0xFFF7A600.toInt()
 private const val WHITE = 0xFFFFFFFF.toInt()
 
 private fun height(i: ShareInfo): Float {
@@ -97,9 +97,9 @@ private fun draw(c: Canvas, ctx: Context, i: ShareInfo) {
     c.drawColor(BG)
     c.drawRect(0f, 0f, W, 10f, Paint().apply { color = GOLD_C })
     var y = PAD + 40
-    c.drawText(i.kicker, PAD, y, p.p(p.semi, 34f, GOLD_C)); y += 80
-    c.drawText(ellipsize(i.title, p.p(p.xb, 66f, WHITE), W - 2 * PAD), PAD, y, p.p(p.xb, 66f, WHITE)); y += 54
-    c.drawText(i.sub, PAD, y, p.p(p.reg, 32f, SUB)); y += 50
+    y += 30
+    c.drawText(ellipsize(i.title, p.p(p.xb, 66f, WHITE), W - 2 * PAD), PAD, y, p.p(p.xb, 66f, WHITE)); y += 58
+    c.drawText("${i.kicker} · ${i.sub}", PAD, y, p.p(p.reg, 32f, SUB)); y += 50
 
     // büyük panel
     val ph = 60 + 120 + (if (i.bigSub != null) 50 else 0) + 20f

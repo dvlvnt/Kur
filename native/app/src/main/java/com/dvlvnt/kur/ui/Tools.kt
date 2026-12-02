@@ -67,10 +67,8 @@ private fun Panel(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun DelBtn(onDelete: () -> Unit) {
-    var sure by remember { mutableStateOf(false) }
-    LaunchedEffect(sure) { if (sure) { delay(2500); sure = false } }
     val tick = haptic()
-    IconBtn(Icons.Rounded.Delete, "Sil", tint = if (sure) K.down else K.sub) { if (!sure) { sure = true; tick(true) } else onDelete() }
+    IconBtn(Icons.Rounded.Delete, "Sil", tint = K.sub) { tick(true); onDelete() }
 }
 
 private fun tl0(v: Double) = fmt(v, 0) + " TL"
@@ -136,7 +134,7 @@ private fun HoldScreen(vm: Vm) {
                     Text((if (l.kind == "sell") "Sattım · " else "Aldım · ") + l.txt(), style = T.bodyB, color = K.text)
                     Text(listOfNotNull(l.date?.let { dateTxt(it) }, l.cost?.let { "ödenen ${tl0(it)}" }, l.note).joinToString(" · "), style = T.small, color = K.sub, maxLines = 1)
                 }
-                DelBtn { vm.update { st -> st.copy(hold = st.hold.copy(lots = st.hold.lots.filter { it.id != l.id })) } }
+                DelBtn { vm.remove("Hareket silindi") { st -> st.copy(hold = st.hold.copy(lots = st.hold.lots.filter { it.id != l.id })) } }
             }
         }
         Spacer(Modifier.navigationBarsPadding().height(32.dp))
@@ -216,7 +214,7 @@ private fun SendsScreen(vm: Vm) {
                         val loss = if (eff != null && x.mkt != null) (x.mkt - eff) / x.mkt * 100 else null
                         Text(dateTxt(x.date) + (eff?.let { " · kur ${fmt(it)}" } ?: "") + (loss?.let { " · kayıp %${fmt(it, 2)}" } ?: ""), style = T.small, color = K.sub, maxLines = 1)
                     }
-                    DelBtn { vm.update { st -> st.copy(sends = st.sends.filter { it.id != x.id }) } }
+                    DelBtn { vm.remove("Gönderim silindi") { st -> st.copy(sends = st.sends.filter { it.id != x.id }) } }
                 }
             }
         }
@@ -434,7 +432,7 @@ private fun JewScreen(vm: Vm) {
                     Text("${j.karat} ayar ${fmt(j.price, 2)} TL", style = T.bodyB, color = K.text)
                     Text(listOfNotNull(dateTxt(j.date), j.shop, pr?.let { "fark %${fmt(it, 1)}" }).joinToString(" · "), style = T.small, color = K.sub)
                 }
-                DelBtn { vm.update { st -> st.copy(jew = st.jew.filter { it.id != j.id }) } }
+                DelBtn { vm.remove("Kayıt silindi") { st -> st.copy(jew = st.jew.filter { it.id != j.id }) } }
             }
         }
         Box(Modifier.padding(16.dp)) { Pill("Fiyat ekle") { vm.sheet = Sheet.Jew } }

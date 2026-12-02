@@ -26,6 +26,9 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NotificationAdd
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.Percent
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material.icons.rounded.CandlestickChart
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.AreaChart
@@ -85,7 +88,7 @@ fun TopBar(title: String, sub: String? = null, onBack: () -> Unit, lead: (@Compo
 fun alarmLines(vm: Vm, target: String): List<ChartLine> {
     val c = K.gold
     return vm.s.alarms.filter { it.pair == target && it.active && it.type != "chg" }.map { a ->
-        ChartLine(a.value, a.name?.takeIf { it.isNotBlank() }?.take(18) ?: when (a.type) { "up" -> "Alarm ▲"; "down" -> "Alarm ▼"; else -> "Alarm" }, c)
+        ChartLine(a.value, a.name?.takeIf { it.isNotBlank() }?.take(18) ?: when (a.type) { "up" -> "Alarm: üstü"; "down" -> "Alarm: altı"; else -> "Alarm" }, c)
     }
 }
 
@@ -97,12 +100,12 @@ fun ChartControls(range: String, ranges: List<String>, type: String, onRange: (S
             ranges.forEach { r ->
                 val sel = r == range
                 Text(r, style = T.smallB, color = if (sel) K.text else K.sub,
-                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (sel) K.elev else K.bg).clickable { tick(false); onRange(r) }.padding(horizontal = 11.dp, vertical = 7.dp))
+                    modifier = Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(4.dp)).background(if (sel) K.elev else K.bg).clickable { tick(false); onRange(r) }.padding(horizontal = 12.dp, vertical = 10.dp))
             }
         }
         Box(Modifier.width(1.dp).height(20.dp).background(K.hi))
         listOf("candle" to Icons.Rounded.CandlestickChart, "line" to Icons.Rounded.ShowChart, "area" to Icons.Rounded.AreaChart).forEach { (id, ic) ->
-            IconBtn(ic, id, tint = if (type == id) K.accent else K.sub, size = 38.dp) { tick(false); onType(id) }
+            IconBtn(ic, when (id) { "candle" -> "Mum grafik"; "line" -> "Çizgi grafik"; else -> "Alan grafik" }, tint = if (type == id) K.accent else K.sub) { tick(false); onType(id) }
         }
     }
 }
@@ -228,7 +231,7 @@ fun AlarmRow(vm: Vm, a: Alarm, showTarget: Boolean = false) {
     ) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(4.dp)).background(K.elev), contentAlignment = Alignment.Center) {
             if (icon != null) androidx.compose.material3.Icon(icon, null, tint = if (a.type == "up") K.up else K.down)
-            else Text(if (a.type == "near") "≈" else "%", style = T.h3, color = K.accent)
+            else androidx.compose.material3.Icon(if (a.type == "near") Icons.Rounded.GpsFixed else Icons.Rounded.Percent, null, tint = K.accent)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -289,7 +292,7 @@ private fun ScoreCard(p: CurPair, v: Double?, pts: List<Pt>) {
 private fun NoteCard(vm: Vm, id: String) {
     val n = vm.s.notes[id]
     if (n == null) {
-        Text("Not ekle", style = T.smallB, color = K.accent, modifier = Modifier.padding(start = 8.dp, top = 12.dp).clip(K.pill).clickable { vm.sheet = Sheet.Note(id) }.padding(8.dp))
+        Text("Not ekle", style = T.smallB, color = K.accent, modifier = Modifier.padding(start = 6.dp, top = 8.dp).minimumInteractiveComponentSize().clip(K.pill).clickable { vm.sheet = Sheet.Note(id) }.padding(horizontal = 10.dp, vertical = 10.dp))
         return
     }
     SectionHead("Not", "Düzenle") { vm.sheet = Sheet.Note(id) }

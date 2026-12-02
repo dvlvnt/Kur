@@ -47,7 +47,9 @@ fun App(vm: Vm) {
     val st = vm.s
     val night = st.autoNight && (if (st.nightFrom <= st.nightTo) minute in st.nightFrom until st.nightTo else minute >= st.nightFrom || minute < st.nightTo)
     KurTheme(if (night) "gece" else st.theme) {
-        CompositionLocalProvider(LocalHapticOn provides vm.s.haptic, LocalHide provides vm.s.hide) {
+        val cx = androidx.compose.ui.platform.LocalContext.current
+        val still = remember { runCatching { android.provider.Settings.Global.getFloat(cx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
+        CompositionLocalProvider(LocalHapticOn provides vm.s.haptic, LocalHide provides vm.s.hide, LocalReduceMotion provides still) {
             val notifL = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
             LaunchedEffect(vm.askNotif) {
                 if (vm.askNotif) { vm.askNotif = false; if (Build.VERSION.SDK_INT >= 33) notifL.launch(Manifest.permission.POST_NOTIFICATIONS) }
@@ -91,11 +93,17 @@ fun App(vm: Vm) {
 
 @Composable
 private fun Toast(vm: Vm) {
-    val t = vm.toast
-    LaunchedEffect(t) { if (t != null) { delay(2600); vm.toast = null } }
-    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(16.dp, 24.dp), contentAlignment = Alignment.BottomCenter) {
-        AnimatedVisibility(t != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-            Text(t ?: "", style = T.bodyB, color = K.bg, modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(K.text).padding(16.dp, 12.dp))
+    val host = remember { androidx.compose.material3.SnackbarHostState() }
+    val sn = vm.snack
+    LaunchedEffect(sn?.id) {
+        if (sn == null) return@LaunchedEffect
+        val r = host.showSnackbar(sn.msg, sn.action, withDismissAction = false, duration = if (sn.action != null) androidx.compose.material3.SnackbarDuration.Long else androidx.compose.material3.SnackbarDuration.Short)
+        if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) sn.undo?.invoke()
+        if (vm.snack?.id == sn.id) vm.snack = null
+    }
+    Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = if (vm.stack.size == 1) 60.dp else 8.dp), contentAlignment = Alignment.BottomCenter) {
+        androidx.compose.material3.SnackbarHost(host) { d ->
+            androidx.compose.material3.Snackbar(d, containerColor = K.text, contentColor = K.bg, actionColor = K.accent.copy(red = K.accent.red * 0.7f, green = K.accent.green * 0.7f, blue = K.accent.blue * 0.85f))
         }
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -63,13 +64,14 @@ import kotlin.math.abs
 fun RollNumber(value: Double?, style: TextStyle, color: Color = K.text, decimals: Int? = null, suffix: String = "", fromZero: Boolean = true, secret: Boolean = false) {
     if (secret && LocalHide.current) { Text("•••" + suffix, style = style, color = color, maxLines = 1); return }
     if (value == null || !value.isFinite()) { Text("-", style = style, color = color); return }
-    val f = remember { Animatable(if (fromZero) 0f else 1f) }
+    val still = LocalReduceMotion.current
+    val f = remember { Animatable(if (fromZero && !still) 0f else 1f) }
     var from by remember { mutableDoubleStateOf(0.0) }
     var to by remember { mutableDoubleStateOf(value) }
     LaunchedEffect(value) {
         if (value != to) { from += (to - from) * f.value; to = value; f.snapTo(0f) }
         val big = abs(to - from) / (abs(to) + 1e-9) > 0.2
-        f.animateTo(1f, tween(if (big) 750 else 450, easing = FastOutSlowInEasing))
+        if (still) f.snapTo(1f) else f.animateTo(1f, tween(if (big) 750 else 450, easing = FastOutSlowInEasing))
     }
     val shown = from + (to - from) * f.value
     Text(fmt(shown, decimals ?: com.dvlvnt.kur.data.dp(value)) + suffix, style = style, color = color, maxLines = 1)
@@ -127,6 +129,7 @@ fun CurTile(c: String, label: String, size: Dp = 48.dp, radius: Dp = 4.dp) {
 
 val LocalHapticOn = androidx.compose.runtime.compositionLocalOf { true }
 val LocalHide = androidx.compose.runtime.compositionLocalOf { false }
+val LocalReduceMotion = androidx.compose.runtime.compositionLocalOf { false }
 
 /** Gizli moddayken tutarı ••• yapar */
 @Composable
@@ -145,7 +148,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, primary: Boolean = true, s
     val bg = if (primary) K.accent else Color.Transparent
     val fg = if (primary) K.onAccent else K.text
     Box(
-        modifier.clip(K.pill)
+        modifier.minimumInteractiveComponentSize().clip(K.pill)
             .then(if (primary) Modifier.background(if (enabled) bg else K.hi) else Modifier.border(1.dp, K.hi, K.pill))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = if (small) 16.dp else 28.dp, vertical = if (small) 8.dp else 14.dp),
@@ -158,7 +161,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, primary: Boolean = true, s
 @Composable
 fun Chip(text: String, sel: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.clip(K.pill).background(if (sel) K.accent.copy(alpha = if (K.pill == CircleShape) 1f else 0.18f) else K.elev).clickable(onClick = onClick)
+        modifier.minimumInteractiveComponentSize().clip(K.pill).background(if (sel) K.accent.copy(alpha = if (K.pill == CircleShape) 1f else 0.18f) else K.elev).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = T.smallB, color = if (sel) (if (K.pill == CircleShape) K.onAccent else K.accent) else K.text, maxLines = 1) }
@@ -172,7 +175,7 @@ fun ChipRow(items: List<Pair<String, String>>, sel: String, modifier: Modifier =
 }
 
 @Composable
-fun IconBtn(icon: ImageVector, desc: String, tint: Color = K.text, size: Dp = 44.dp, onClick: () -> Unit) {
+fun IconBtn(icon: ImageVector, desc: String, tint: Color = K.text, size: Dp = 48.dp, onClick: () -> Unit) {
     Box(Modifier.size(size).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, desc, tint = tint, modifier = Modifier.size(24.dp))
     }
@@ -209,7 +212,7 @@ fun Label(text: String, modifier: Modifier = Modifier) {
 fun SectionHead(title: String, action: String? = null, onAction: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 28.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = T.h2, color = K.text, modifier = Modifier.weight(1f))
-        if (action != null) Text(action, style = T.smallB, color = K.sub, modifier = Modifier.clip(CircleShape).clickable(onClick = onAction).padding(horizontal = 10.dp, vertical = 6.dp))
+        if (action != null) Text(action, style = T.smallB, color = K.accent, modifier = Modifier.minimumInteractiveComponentSize().clip(K.pill).clickable(onClick = onAction).padding(horizontal = 12.dp, vertical = 10.dp))
     }
 }
 
@@ -231,7 +234,7 @@ fun InfoRow(label: String, value: String, action: String? = null, onAction: () -
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = T.body, color = K.sub, modifier = Modifier.weight(1f))
         Text(value, style = T.bodyB, color = K.text)
-        if (action != null) Text(action, style = T.smallB, color = K.accent, modifier = Modifier.padding(start = 10.dp).clip(CircleShape).clickable(onClick = onAction).padding(6.dp))
+        if (action != null) Text(action, style = T.smallB, color = K.accent, modifier = Modifier.padding(start = 6.dp).minimumInteractiveComponentSize().clip(K.pill).clickable(onClick = onAction).padding(horizontal = 10.dp, vertical = 10.dp))
     }
 }
 

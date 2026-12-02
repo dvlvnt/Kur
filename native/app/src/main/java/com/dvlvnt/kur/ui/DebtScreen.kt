@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.NotificationAdd
@@ -83,65 +84,81 @@ fun DebtScreen(vm: Vm, id: String) {
     LaunchedEffect(range) { loading = true; ser = cpair?.let { vm.series(it, range) } ?: Series(emptyList(), "TL borcunun değeri değişmez"); loading = false }
     val pts = remember(ser, rem, prem) { ser.pts.map { Pt(it.t, it.v * rem * prem) } }
 
-    Column(Modifier.fillMaxSize().background(K.bg).verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().background(K.bg)) {
-            Column {
-                TopBar(d.title(), "${hv(d.amount())} · ${dateTxt(d.date)}", onBack = { vm.back() }) {
-                    IconBtn(Icons.Rounded.Share, "Paylaş") { tick(false); vm.sheet = Sheet.ShareS(id) }
-                    if (!paid) IconBtn(Icons.Rounded.NotificationAdd, "Alarm kur") { tick(false); vm.sheet = Sheet.AlarmEdit("debt:$id", null) }
-                    IconBtn(Icons.Rounded.Edit, "Düzenle") { tick(false); vm.sheet = Sheet.DebtEdit(id) }
-                }
-                StartCard(d, rate, prem)
-                Column(Modifier.padding(16.dp, 12.dp)) {
-                    Text("Bugün", style = T.smallB, color = K.sub)
-                    if (paid) {
-                        Text("Ödendi", style = T.hero, color = K.up)
-                        Text("Borç kapandı", style = T.body, color = K.sub)
-                    } else {
-                        val sc = scrub
-                        if (sc != null) {
-                            Text(hv(fmt(sc.v, 0) + " TL"), style = T.hero, color = K.text)
-                            Text(ptTime(sc.t, range), style = T.smallB, color = K.sub)
-                        } else {
-                            RollNumber(rate?.let { rem * it * prem }, T.hero, decimals = 0, suffix = " TL", secret = true)
-                            Text(if (gold) "Kuyumcu fiyatıyla bugün ödemen gereken yaklaşık tutar" else "Kalan ${d.remTxt()}, bugünkü kurla TL karşılığı", style = T.body, color = K.sub)
-                        }
-                    }
+    val gq = vm.q[cpair?.id ?: ""]
+    val asOf = gq?.let { java.time.Instant.ofEpochMilli(it.t).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) }
+    Box(Modifier.fillMaxSize().background(K.bg)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        TopBar(d.title(), "${hv(d.amount())} · ${dateTxt(d.date)}", onBack = { vm.back() }) {
+            IconBtn(Icons.Rounded.Share, "Paylaş") { tick(false); vm.sheet = Sheet.ShareS(id) }
+            if (!paid) IconBtn(Icons.Rounded.NotificationAdd, "Alarm kur") { tick(false); vm.sheet = Sheet.AlarmEdit("debt:$id", null) }
+            IconBtn(Icons.Rounded.Edit, "Düzenle") { tick(false); vm.sheet = Sheet.DebtEdit(id) }
+        }
+        // 1) bugün
+        Column(Modifier.padding(16.dp, 8.dp)) {
+            if (paid) {
+                Text("Ödendi", style = T.hero, color = K.up)
+                Text("Borç kapandı", style = T.body, color = K.sub)
+            } else {
+                val sc = scrub
+                if (sc != null) {
+                    Text(hv(fmt(sc.v, 0) + " TL"), style = T.hero, color = K.text)
+                    Text(ptTime(sc.t, range), style = T.smallB, color = K.sub)
+                } else {
+                    RollNumber(rate?.let { rem * it * prem }, T.hero, decimals = 0, suffix = " TL", secret = true)
+                    Text(
+                        (if (gold) "Bugün kuyumcu fiyatıyla" else "Bugünkü kurla TL karşılığı") + (asOf?.let { " · fiyat $it" } ?: "") + (if (vm.offline) " · bağlantı yok" else ""),
+                        style = T.small, color = if (vm.offline) K.down else K.sub,
+                    )
                 }
             }
         }
-        if (!paid && gold) {
-            Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TwoBox(Modifier.weight(1f), "Kuyumcu fiyatıyla", hv(g?.let { tl(rem * it * prem) } ?: "-"), "işçilik dahil, +%${fmt(d.premPct(), 1)}", true)
-                TwoBox(Modifier.weight(1f), "Saf altın fiyatıyla", hv(g?.let { tl(rem * it) } ?: "-"), "has altın × ${d.k()} ayar", false)
+        // 2) kalan
+        if (!paid) Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TwoBox(Modifier.weight(1f), "Kalan", hv(d.remOwnTxt()), if (gold) hv("${fmt(rem, 3)} gr saf") else "${d.payments.size} ödeme yapıldı", true)
+            if (gold) TwoBox(Modifier.weight(1f), "Saf altın fiyatıyla", hv(g?.let { tl(rem * it) } ?: "-"), "kuyumcu farkı yok", false)
+            else TwoBox(Modifier.weight(1f), "Ödenen", hv("${fmt(d.payments.sumOf { it.has }, 2)} $unitS"), "toplam", false)
+        }
+        // 3) ödemeler
+        SectionHead("Ödemeler", if (paid) null else "Ödeme ekle") { tick(false); vm.sheet = Sheet.Pay(id) }
+        if (d.payments.isEmpty()) Text("Henüz ödeme yok. Ödeme yapınca sağ alttaki düğmeyle ekle.", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))
+        d.payments.reversed().forEach { p ->
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(hv(when (p.kind) { "gold" -> amountTxt(p.qty ?: 0.0, p.unit, p.karat); "cur" -> "${fmt(p.qty ?: 0.0, 2)} $unitS"; else -> tl(p.tl ?: 0.0) }), style = T.bodyB, color = K.text)
+                    Text(dateTxt(p.date) + (if (p.kind == "tl" && p.price != null && d.cur != "TRY") (if (gold) " · gram ${tl(p.price)}" else " · kur ${fmt(p.price)}") else ""), style = T.small, color = K.sub)
+                }
+                Text(hv("−${fmt(p.has, if (gold) 3 else 2)} $unitS"), style = T.bodyB, color = K.up)
+                IconBtn(Icons.Rounded.Delete, "Ödemeyi sil", tint = K.sub) {
+                    tick(true)
+                    vm.remove("Ödeme silindi") { st -> st.copy(debts = st.debts.map { x -> if (x.id == id) x.copy(payments = x.payments.filter { it.id != p.id }) else x }) }
+                }
             }
         }
+        // 4) borcu aldığın gün
+        StartCard(d, rate, prem)
+        // 5) grafik
         if (!paid && cpair != null && !LocalHide.current) {
-            Spacer(Modifier.height(16.dp))
+            SectionHead("Değer grafiği")
             Box(Modifier.fillMaxWidth().height(1.dp).background(K.hi))
-            TvChart(pts, loading, ser.note, range, vm.s.chart, alarmLines(vm, "debt:$id"), height = 280.dp, decimals = 0) { scrub = it }
+            TvChart(pts, loading, ser.note, range, vm.s.chart, alarmLines(vm, "debt:$id"), height = 260.dp, decimals = 0) { scrub = it }
             if (ser.note.isNotEmpty() && pts.size >= 2) Text(ser.note, style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))
             ChartControls(range, listOf("1H", "1A", "3A", "1Y", "5Y"), vm.s.chart, { range = it }) { t -> vm.update { it.copy(chart = t) } }
             Box(Modifier.fillMaxWidth().height(1.dp).background(K.hi))
-            Spacer(Modifier.height(12.dp))
         }
-        Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).padding(vertical = 6.dp)) {
-            if (gold) {
-                InfoRow("Kalan", hv(d.remOwnTxt()))
-                InfoRow("Kalan saf altın", hv("${fmt(rem, 3)} gr"))
-                if (g != null) {
-                    InfoRow("Gram saf altın", tl2(g))
-                    InfoRow("Gram, kuyumcu fiyatıyla", tl2(g * prem))
-                }
-                InfoRow("Kuyumcu farkı", "%${fmt(d.premPct(), 1)}", "Değiştir") { vm.sheet = Sheet.Prem(id) }
-            } else {
-                InfoRow("Kalan", hv(d.remTxt()))
-                InfoRow("Ödenen", hv("${fmt(d.payments.sumOf { it.has }, 2)} $unitS"))
-                if (d.cur != "TRY" && rate != null) InfoRow("1 $unitS", tl2(rate))
+        // 6) fiyat bilgisi
+        if (gold || (d.cur != "TRY" && rate != null)) {
+            SectionHead("Fiyat")
+            Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(K.surface).padding(vertical = 6.dp)) {
+                if (gold) {
+                    if (g != null) {
+                        InfoRow("Gram saf altın", tl2(g) + (asOf?.let { " · $it" } ?: ""))
+                        InfoRow("Gram, kuyumcu fiyatıyla", tl2(g * prem))
+                    }
+                    InfoRow("Kuyumcu farkı", "%${fmt(d.premPct(), 1)}", "Değiştir") { vm.sheet = Sheet.Prem(id) }
+                } else if (rate != null) InfoRow("1 $unitS", tl2(rate) + (asOf?.let { " · $it" } ?: ""))
             }
-            d.recv?.let { InfoRow("Borç alınırken", hv(tl(it))) }
         }
-        if (!paid) AlarmSection(vm, "debt:$id")
+        // 7) plan ve alarmlar
         if (!paid) {
             SectionHead("Ödeme planı", if (d.plan == null) "Plan yap" else "Düzenle") { vm.sheet = Sheet.PlanS(id) }
             val end = d.planEnd()
@@ -152,30 +169,21 @@ fun DebtScreen(vm: Vm, id: String) {
                 InfoRow("Tahmini bitiş", dateTxt(end.second.toString()))
                 if (d.plan.remind) InfoRow("Hatırlatma", "Açık, saat 10:00")
             }
+            AlarmSection(vm, "debt:$id")
         }
-        SectionHead("Ödemeler", if (paid) null else "Ödeme ekle") { tick(false); vm.sheet = Sheet.Pay(id) }
-        if (d.payments.isEmpty()) Text("Henüz ödeme yok.", style = T.small, color = K.sub, modifier = Modifier.padding(horizontal = 16.dp))
-        d.payments.reversed().forEach { p ->
-            var sure by remember(p.id) { mutableStateOf(false) }
-            LaunchedEffect(sure) { if (sure) { delay(2500); sure = false } }
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(hv(when (p.kind) { "gold" -> amountTxt(p.qty ?: 0.0, p.unit, p.karat); "cur" -> "${fmt(p.qty ?: 0.0, 2)} $unitS"; else -> tl(p.tl ?: 0.0) }), style = T.bodyB, color = K.text)
-                    Text(dateTxt(p.date) + (if (p.kind == "tl" && p.price != null && d.cur != "TRY") (if (gold) " · gram ${tl(p.price)}" else " · kur ${fmt(p.price)}") else ""), style = T.small, color = K.sub)
-                }
-                Text(hv("−${fmt(p.has, if (gold) 3 else 2)} $unitS"), style = T.bodyB, color = K.up)
-                IconBtn(Icons.Rounded.Delete, "Sil", tint = if (sure) K.down else K.sub) {
-                    if (!sure) { sure = true; tick(true); vm.say("Silmek için tekrar dokun") }
-                    else vm.update { st -> st.copy(debts = st.debts.map { x -> if (x.id == id) x.copy(payments = x.payments.filter { it.id != p.id }) else x }) }
-                }
-            }
-        }
-        if (!paid) Box(Modifier.padding(16.dp)) { Pill("Ödeme ekle") { vm.sheet = Sheet.Pay(id) } }
         if (gold) Text(
-            "Büyük rakam saf altın fiyatına kuyumcu farkı (%${fmt(d.premPct(), 1)}) eklenerek hesaplanır. Alarmlar ve grafik de bu rakamla çalışır. Kuyumcunun bugünkü 22 ayar satış fiyatına göre farkı \"Değiştir\"den ayarlayabilirsin.",
+            "Büyük rakam saf altın fiyatına kuyumcu farkı (%${fmt(d.premPct(), 1)}) eklenerek hesaplanır. Alarmlar ve grafik de bu rakamla çalışır.",
             style = T.small, color = K.sub, modifier = Modifier.padding(16.dp),
         )
-        Spacer(Modifier.navigationBarsPadding().height(32.dp))
+        Spacer(Modifier.navigationBarsPadding().height(96.dp))
+    }
+    if (!paid) androidx.compose.material3.ExtendedFloatingActionButton(
+        onClick = { tick(false); vm.sheet = Sheet.Pay(id) },
+        icon = { androidx.compose.material3.Icon(Icons.Rounded.Add, null) },
+        text = { Text("Ödeme ekle", style = T.bodyB) },
+        containerColor = K.accent, contentColor = K.onAccent,
+        modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+    )
     }
 }
 
@@ -224,7 +232,7 @@ private fun StartCard(d: com.dvlvnt.kur.data.Debt, rateNow: Double?, prem: Doubl
         }
     }
     val now = rateNow?.let { d.has0() * it * prem }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.surface).border(1.dp, K.hi, RoundedCornerShape(10.dp)).padding(vertical = 8.dp)) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(K.surface).border(1.dp, K.hi, RoundedCornerShape(10.dp)).padding(vertical = 8.dp)) {
         Text("Borcu aldığın gün", style = T.h3, color = K.text, modifier = Modifier.padding(16.dp, 6.dp))
         rows.forEach { (a, b) -> InfoRow(a, if (a == "Aldığın gün" || a.startsWith("O gün saf") || a.startsWith("O gün 1 ")) b else hv(b)) }
         val t = then
