@@ -62,6 +62,7 @@ import com.dvlvnt.kur.data.premOf
 import com.dvlvnt.kur.data.premPct
 import com.dvlvnt.kur.data.remaining
 import com.dvlvnt.kur.data.remTxt
+import com.dvlvnt.kur.data.title
 import com.dvlvnt.kur.data.target
 import com.dvlvnt.kur.data.tl
 import com.dvlvnt.kur.data.today
