@@ -329,7 +329,7 @@ private fun DebtsTab(vm: Vm) {
                 Text("Kalan borç, bugünkü TL karşılığı", style = T.smallB, color = if (allGold) K.gold else K.sub)
                 RollNumber(total, T.hero, decimals = 0, suffix = " TL", secret = true)
                 Text("${open.size} açık borç" + (if (s.debts.size > open.size) " · ${s.debts.size - open.size} ödendi" else ""), style = T.small, color = K.sub)
-                if (paidRatio != null) {
+                if (paidRatio != null && paidRatio > 0.0005) {
                     Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(K.elev)) {
                         Box(Modifier.fillMaxWidth(paidRatio.toFloat().coerceIn(0f, 1f)).height(6.dp).background(Brush.horizontalGradient(listOf(Color(0xFF9C6A0E), K.gold))))
                     }

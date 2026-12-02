@@ -153,10 +153,10 @@ fun SettingsScreen(vm: Vm) {
             Text("Bugün kullanılan: ${vm.used()} / ${Store.DAILY}", style = T.small, color = K.sub, modifier = Modifier.padding(top = 10.dp))
         }
         SectionHead("Yenileme")
-        ChipRow(listOf("1" to "1 dk", "5" to "5 dk", "15" to "15 dk", "30" to "30 dk"), "${s.every}", Modifier.padding(horizontal = 16.dp)) { v ->
+        ChipRow(listOf("1" to "Otomatik", "5" to "5 dk", "15" to "15 dk", "30" to "30 dk"), "${if (s.every <= 1) 1 else s.every}", Modifier.padding(horizontal = 16.dp)) { v ->
             tick(false); vm.update { it.copy(every = v.toInt()) }
         }
-        Text(if (s.key.isBlank()) "Anahtar yokken resmi günlük kurlar 10 dakikada bir yenilenir." else "Uygulama açıkken bu aralıkla yenilenir.", style = T.small, color = K.sub, modifier = Modifier.padding(16.dp, 10.dp))
+        Text(if (s.key.isBlank()) "Anahtar yokken resmi günlük kurlar 10 dakikada bir yenilenir." else if (s.every <= 1) "Otomatik: kalan günlük hakka göre ayarlanır, hak gün sonuna kadar yeter. Şu an ${vm.nextMin} dakikada bir." else "Uygulama açıkken bu aralıkla yenilenir.", style = T.small, color = K.sub, modifier = Modifier.padding(16.dp, 10.dp))
         SwitchRow("Titreşim", "Dokununca hafif titreşim", s.haptic) { on -> vm.update { it.copy(haptic = on) } }
 
         SectionHead("Bildirimler")

@@ -231,10 +231,10 @@ fun SwitchRow(title: String, sub: String? = null, on: Boolean, onChange: (Boolea
 
 @Composable
 fun InfoRow(label: String, value: String, action: String? = null, onAction: () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = if (action != null) 6.dp else 16.dp, top = if (action != null) 0.dp else 10.dp, bottom = if (action != null) 0.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = T.body, color = K.sub, modifier = Modifier.weight(1f))
         Text(value, style = T.bodyB, color = K.text)
-        if (action != null) Text(action, style = T.smallB, color = K.accent, modifier = Modifier.padding(start = 6.dp).minimumInteractiveComponentSize().clip(K.pill).clickable(onClick = onAction).padding(horizontal = 10.dp, vertical = 10.dp))
+        if (action != null) Text(action, style = T.smallB, color = K.accent, modifier = Modifier.padding(start = 4.dp).minimumInteractiveComponentSize().clip(K.pill).clickable(onClick = onAction).padding(horizontal = 10.dp, vertical = 4.dp))
     }
 }
 

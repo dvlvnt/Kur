@@ -206,8 +206,12 @@ fun TvChart(
                 }
             }
 
-            // alarm çizgileri
-            val alarmStyle = T.tiny.copy(color = Color.White)
+            // alarm çizgileri; sağ eksen etiketi son fiyatın etiketiyle çakışırsa kaydırılır
+            val alarmInk = Color(0xFF131722)
+            val alarmStyle = T.tiny.copy(color = alarmInk)
+            val lastY = y(last)
+            val tagH = tm.measure("0", T.axis).size.height + 8.dp.toPx()
+            val used = mutableListOf(lastY)
             lines.forEach { l ->
                 val inside = l.v in lo..hi
                 val yy = if (inside) y(l.v) else if (l.v > hi) top else bot
@@ -215,7 +219,11 @@ fun TvChart(
                 val r = tm.measure(l.label, alarmStyle)
                 drawRoundRect(l.color, Offset(6.dp.toPx(), yy - r.size.height - 6.dp.toPx()), Size(r.size.width + 10.dp.toPx(), r.size.height + 4.dp.toPx()), CornerRadius(3.dp.toPx()))
                 drawText(r, topLeft = Offset(11.dp.toPx(), yy - r.size.height - 4.dp.toPx()))
-                tag(tm, fmt(l.v, dec), T.axis, l.color, Color.White, pw + 2.dp.toPx(), yy, axisW - 4.dp.toPx())
+                var ty = yy
+                var guard = 0
+                while (used.any { abs(it - ty) < tagH } && guard++ < 6) ty = if (yy <= lastY) ty - tagH / 2 else ty + tagH / 2
+                used += ty
+                tag(tm, fmt(l.v, dec), T.axis, l.color, alarmInk, pw + 2.dp.toPx(), ty, axisW - 4.dp.toPx())
             }
             // son fiyat
             val ly = y(last)

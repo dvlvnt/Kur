@@ -145,12 +145,35 @@ class Vm(app: Application) : AndroidViewModel(app) {
         if (loop?.isActive == true) return
         loop = viewModelScope.launch {
             while (isActive) {
+                val before = store.usedToday()
                 refresh()
-                val min = if (s.key.isBlank()) 10 else s.every.coerceAtLeast(1)
-                delay(min * 60_000L)
+                delay(4000) // yenilemenin bitmesini bekle, harcanan hakkı ölç
+                val per = (store.usedToday() - before).coerceAtLeast(lastPer)
+                if (per > 0) lastPer = per
+                val min = when {
+                    s.key.isBlank() -> 10
+                    s.every > 1 -> s.every
+                    else -> autoMinutes(lastPer)
+                }
+                nextMin = min
+                delay(min * 60_000L - 4000)
             }
         }
     }
+    private var lastPer = 6
+    var nextMin by mutableStateOf(1); private set
+
+    /** Kalan günlük hak, UTC gün sonuna kadar yetecek şekilde yenileme aralığı (dakika) */
+    private fun autoMinutes(per: Int): Int {
+        val now = java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)
+        val minsLeft = java.time.Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay(java.time.ZoneOffset.UTC)).toMinutes().coerceAtLeast(1)
+        // arka plan kontrolü için günde ~100 hak ayrılır
+        val left = (Store.DAILY - store.usedToday() - 100).coerceAtLeast(0)
+        if (left <= per) return 60
+        val m = kotlin.math.ceil(per.toDouble() * minsLeft / left).toInt()
+        return m.coerceIn(1, 60)
+    }
+
     fun ensure(p: CurPair) {
         viewModelScope.launch { runCatching { market.quotes(listOf(p)).map }.getOrNull()?.let { q.putAll(it) } }
     }
